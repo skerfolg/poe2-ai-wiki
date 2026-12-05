@@ -43,6 +43,7 @@ from pok.common.stdio import force_utf8_stdio
 from pok.engine import design_service as _design_service
 from pok.engine import document_selection as _document_selection
 from pok.engine import pob_documents as _pob_documents
+from pok.engine import ui_bridge as _ui_bridge
 from pok.engine.execution_requests import RequestExecutionError, RequestManager
 from pok.engine.measurement_provenance import (
     compare_observations,
@@ -159,7 +160,8 @@ _SEARCH_TOOLS = frozenset(
         "evaluate_bundles",
     }
 )
-_SINGLE_CALC_TOOLS = frozenset({"compute_pob", "compute_pob_document"})
+_SINGLE_CALC_TOOLS = frozenset({"compute_pob", "compute_pob_document", "compute_pob_xml"})
+_ITEM_RENDER_TOOLS = frozenset({"render_pob_item"})
 _EXECUTION_CONTROLS = frozenset(
     {
         "get_execution_status",
@@ -170,14 +172,31 @@ _EXECUTION_CONTROLS = frozenset(
 )
 
 
+def _bridge_error_result(
+    error: _ui_bridge.BridgeDomainError,
+    execution_ref: dict[str, str] | None = None,
+) -> ToolResult:
+    """Keep MCP error semantics while adding a stable machine-readable refusal."""
+    return ToolResult(
+        content=[TextContent(type="text", text=str(error))],
+        structured_content=error.payload(),
+        is_error=True,
+        meta={"pok_execution": execution_ref} if execution_ref is not None else None,
+    )
+
+
 def _execution_budget(tool_name: str, options: dict[str, Any], arguments: dict[str, Any]) -> float:
     default, maximum = (
         (300.0, 1200.0)
         if tool_name in _SEARCH_TOOLS
         else (
-            (180.0, 180.0)
-            if tool_name in _SINGLE_CALC_TOOLS
-            else (_REQUEST_TIMEOUT_S, _REQUEST_TIMEOUT_S)
+            (45.0, 45.0)
+            if tool_name in _ITEM_RENDER_TOOLS
+            else (
+                (180.0, 180.0)
+                if tool_name in _SINGLE_CALC_TOOLS
+                else (_REQUEST_TIMEOUT_S, _REQUEST_TIMEOUT_S)
+            )
         )
     )
     requested = options.get("timeout_s")
@@ -261,10 +280,18 @@ def tool[F: Callable[..., Any]](fn: F, *, literal_arguments: frozenset[str] = fr
         inputs = copy.deepcopy(
             {name: value for name, value in bound.arguments.items() if name != "ctx"}
         )
-        measurement = fn.__name__ in {"compute_pob", "evaluate_delta", "compute_pob_document"}
+        measurement = fn.__name__ in {
+            "compute_pob",
+            "evaluate_delta",
+            "compute_pob_document",
+            "compute_pob_xml",
+        }
         observed_before = observe_sources() if measurement else None
         loaded_before = observe_loaded_execution(entrypoint=wire_wrapper) if measurement else None
-        result = wrapper(*bound.args, **bound.kwargs)
+        try:
+            result = wrapper(*bound.args, **bound.kwargs)
+        except _ui_bridge.BridgeDomainError as exc:
+            return _bridge_error_result(exc)
         observation = (
             compare_observations(observed_before, observe_sources())
             if observed_before is not None
@@ -421,6 +448,23 @@ def tool[F: Callable[..., Any]](fn: F, *, literal_arguments: frozenset[str] = fr
             )
         except RequestExecutionError as stopped:
             status = _REQUESTS.status(stopped.reference)
+            if fn.__name__ in _ui_bridge.REQUIRED_TOOLS:
+                state = status["state"]
+                if state in {"cancel_requested", "cancelled"}:
+                    code, retryable = "CANCELLED", True
+                elif state in {"deadline_exceeded", "timed_out"}:
+                    code, retryable = "TIMEOUT", True
+                else:
+                    code, retryable = "INTERNAL", False
+                return _bridge_error_result(
+                    _ui_bridge.BridgeDomainError(
+                        code,
+                        str(stopped),
+                        retryable=retryable,
+                        details={"execution_ref": stopped.reference, "state": state},
+                    ),
+                    stopped.reference,
+                )
             details = (status.get("error") or {}).get("details", {})
             partial = details.get("tree_search_checkpoint")
             if fn.__name__ != "optimize_tree" or not isinstance(partial, dict):
@@ -586,6 +630,26 @@ def compute_pob_document(
         native_timeout_s=native_timeout_s,
         use_cache=use_cache,
     )
+
+
+@tool
+def compute_pob_xml(xml: str, stats: list[str] | None = None) -> dict[str, Any]:
+    """Compute pok-ui's exact XML through the immutable document workflow.
+
+    The supplied XML bytes are first captured as an artifact and then measured
+    without BuildSpec reconstruction. stats=['*'] returns every native value.
+    """
+    return _ui_bridge.compute_xml(xml, stats)
+
+
+@tool
+def render_pob_item(request: dict[str, Any]) -> dict[str, Any]:
+    """Render a pok-ui ItemRenderRequest with the pinned native PoB services.
+
+    Domain-level invalid item requests retain pok-ui's ``ok: false, reason``
+    result shape. Runtime/cancellation failures use the bridge error envelope.
+    """
+    return _ui_bridge.render_item(request)
 
 
 @tool
@@ -1015,8 +1079,42 @@ def get_insight(id: str) -> dict[str, Any]:
     return _get_insight(id)
 
 
-def _server_capabilities() -> dict[str, Any]:
+def _ui_bridge_contract(runtime_identity: dict[str, Any] | None = None) -> dict[str, Any]:
+    from pok.pob.versions import runtime_declaration
+
+    source_commit, _ = _git_head(knowledge_dir().parent)
+    stale = bool(_LOADED_COMMIT and source_commit and source_commit != _LOADED_COMMIT)
+    identity_status = "verified" if _LOADED_COMMIT and source_commit else "unavailable"
+    return _ui_bridge.descriptor(
+        loaded_commit=_LOADED_COMMIT,
+        source_commit=source_commit,
+        identity_status=identity_status,
+        stale=stale,
+        pob_runtime_declaration=runtime_declaration(),
+        runtime_identity=runtime_identity if runtime_identity is not None else _runtime_identity(),
+        wire_result_bytes=_WIRE_RESULT_BYTES,
+        stored_result_page_bytes=tool_results.PAGE_BYTES,
+    )
+
+
+def _runtime_identity() -> dict[str, Any]:
+    """Expose pok-ui's identity shape without making discovery unavailable."""
+    try:
+        from pok.pob.runtime_identity import runtime_identity
+
+        identity = runtime_identity()
+        return dict(identity) if isinstance(identity, dict) else {"value": identity}
+    except Exception as exc:
+        return {
+            "status": "unavailable",
+            "reason": type(exc).__name__,
+        }
+
+
+def _server_capabilities(runtime_identity: dict[str, Any] | None = None) -> dict[str, Any]:
+    bridge = _ui_bridge_contract(runtime_identity)
     return {
+        "ui_bridge": _ui_bridge.capability_summary(bridge),
         "runtime_storage": {
             "data_home_env": "POK_DATA_HOME",
             "data_home_layout": "artifacts_subdirectory",
@@ -1083,6 +1181,11 @@ def _server_capabilities() -> dict[str, Any]:
                     "default_s": 180,
                     "maximum_s": 180,
                 },
+                "item_render": {
+                    "tools": sorted(_ITEM_RENDER_TOOLS),
+                    "default_s": 45,
+                    "maximum_s": 45,
+                },
                 "selective_search": {
                     "tools": sorted(_SEARCH_TOOLS),
                     "default_s": 300,
@@ -1147,7 +1250,12 @@ def _server_capabilities() -> dict[str, Any]:
             "game_feasibility": "not_checked",
         },
         "measurement_receipts": {
-            "tools": ["compute_pob", "evaluate_delta", "compute_pob_document"],
+            "tools": [
+                "compute_pob",
+                "evaluate_delta",
+                "compute_pob_document",
+                "compute_pob_xml",
+            ],
             "result_size_independent": True,
             "source_identity": (
                 "disk_and_scoped_memory_observations_not_full_execution_certification"
@@ -1221,8 +1329,18 @@ def get_server_capabilities() -> dict[str, Any]:
     return _server_capabilities()
 
 
-def _capability_summary() -> dict[str, Any]:
-    full = _server_capabilities()
+@tool
+def get_ui_bridge_contract() -> dict[str, Any]:
+    """Return the complete versioned PoB-document contract for external UI adapters.
+
+    The descriptor binds this live server/source identity and configured exact
+    PoB pin. It does not certify a native calculation or own UI proposal state.
+    """
+    return _ui_bridge_contract()
+
+
+def _capability_summary(runtime_identity: dict[str, Any] | None = None) -> dict[str, Any]:
+    full = _server_capabilities(runtime_identity)
     fields = {
         "request_execution": [
             "format",
@@ -1242,6 +1360,7 @@ def _capability_summary() -> dict[str, Any]:
         "socket_provenance": ["format"],
         "native_selection_receipt": ["format", "source_field"],
         "pob_documents": ["measurement_ref_format", "selection_report_format"],
+        "ui_bridge": ["format"],
     }
     return {
         "details_tool": "get_server_capabilities",
@@ -1272,6 +1391,7 @@ def server_info(include_kb_diagnostics: bool = True) -> dict[str, Any]:
 
     재시작 전까지는 그 도구·인자에 의존하는 결론을 내지 않는다.
     """
+    runtime_identity = _runtime_identity()
     source_commit, source_subject = _git_head(knowledge_dir().parent)
 
     # **등록부에서 직접 읽는다** — 모듈 전역을 훑으면 데코레이터 반환 형태에 따라
@@ -1294,6 +1414,7 @@ def server_info(include_kb_diagnostics: bool = True) -> dict[str, Any]:
         else None,
         "kb_diagnostics": kb_diagnostics,
         "kb_diagnostics_included": include_kb_diagnostics,
+        "identity": runtime_identity,
         "pob_runtime_declaration": runtime_declaration(),
         "loaded_commit": _LOADED_COMMIT,
         "loaded_subject": _LOADED_SUBJECT,
@@ -1305,7 +1426,7 @@ def server_info(include_kb_diagnostics: bool = True) -> dict[str, Any]:
         "runtime_paths": runtime_paths(),
         "tools": tools,
         "tool_count": len(tools),
-        "capabilities": _capability_summary(),
+        "capabilities": _capability_summary(runtime_identity),
         "note": (
             "Git 식별 불가: 최신 실행을 인증하지 않는다."
             if identity_status == "unavailable"

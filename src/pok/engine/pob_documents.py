@@ -8,6 +8,7 @@ from typing import Any
 
 from pok.artifacts.design_record import canonical_bytes, parse_json_data
 from pok.artifacts.store import (
+    ArtifactUnavailableError,
     new_build_id,
     read_build_blob,
     read_immutable_build,
@@ -16,6 +17,7 @@ from pok.artifacts.store import (
 from pok.common.execution import current_execution
 from pok.common.paths import artifacts_dir
 from pok.engine.integrity import xml_buff_stage_diagnostics, xml_granted_reservation_diagnostics
+from pok.engine.ui_bridge import BridgeDomainError
 from pok.pob import codec
 from pok.pob.document import (
     inspect_xml,
@@ -33,9 +35,16 @@ def _read(reference: dict[str, Any], root: Path | None) -> str:
         isinstance(value, str) for value in reference.values()
     ):
         raise ValueError("Expected a UTF-8 artifact_id/name/sha256 reference")
-    return read_build_blob(
-        reference["artifact_id"], reference["name"], reference["sha256"], root=root
-    ).decode("utf-8")
+    try:
+        return read_build_blob(
+            reference["artifact_id"], reference["name"], reference["sha256"], root=root
+        ).decode("utf-8")
+    except ArtifactUnavailableError as exc:
+        raise BridgeDomainError(
+            "NOT_FOUND",
+            str(exc),
+            details={"artifact_id": reference["artifact_id"], "name": reference["name"]},
+        ) from exc
 
 
 def read_document(reference: dict[str, Any], *, root: Path | None = None) -> dict[str, Any]:
@@ -125,19 +134,29 @@ def measure_document(
     No BuildSpec reconstruction, set choice or game-feasibility claim is added.
     """
     from pok.pob.runner import run_xml
+    from pok.pob.versions import pinned_commit
 
     if not 0 < native_timeout_s <= 180:
         raise ValueError("native_timeout_s must be between 0 and 180 seconds")
     xml = _read(reference, root)
     revision = xml_revision(xml)
+    pob_commit = pinned_commit()
     design_warnings = xml_buff_stage_diagnostics(xml)
-    result = run_xml(xml, timeout=native_timeout_s, use_cache=use_cache)
+    try:
+        result = run_xml(xml, timeout=native_timeout_s, use_cache=use_cache)
+    except FileNotFoundError as exc:
+        raise BridgeDomainError(
+            "INCOMPATIBLE_RUNTIME",
+            str(exc),
+            details={"pob_commit": pob_commit},
+        ) from exc
     granted = xml_granted_reservation_diagnostics(xml, result.stats)
     measured = {
         "format": "pok.document-measurement.v1",
         **granted,
         "xml_revision": revision,
         "source_xml_ref": dict(reference),
+        "pob_commit": pob_commit,
         "stats": result.stats,
         "meta": result.meta,
         "allocated_nodes": list(result.allocated_nodes),
@@ -154,6 +173,7 @@ def measure_document(
             "kind": "pob-document-measurement",
             "xml_revision": revision,
             "source_xml_ref": dict(reference),
+            "pob_commit": pob_commit,
         },
         root=root,
     )
@@ -173,6 +193,8 @@ def measure_document(
         else [name for name in requested if name not in result.stats],
         "meta": result.meta,
         "xml_revision": revision,
+        "source_xml_ref": dict(reference),
+        "pob_commit": pob_commit,
         "measured_xml_ref": {
             "artifact_id": identity,
             "name": "input.xml",
@@ -231,10 +253,15 @@ def load_document_measurement(
         or manifest["metadata"].get("xml_revision") != revision
     ):
         raise ValueError("Measurement XML revision is inconsistent")
+    measured_pob_commit = measured.get("pob_commit")
+    manifest_pob_commit = manifest["metadata"].get("pob_commit")
+    if measured_pob_commit is not None and manifest_pob_commit != measured_pob_commit:
+        raise ValueError("Measurement PoB commit is inconsistent")
     return {
         "document_measurement_ref": dict(reference),
         "xml_ref": dict(xml_reference),
         "xml_revision": revision,
+        "pob_commit": measured_pob_commit,
         "measurement": measured,
         "binding": "verified_exact_xml_subject",
         "execution_identity": "not_verified",
@@ -297,7 +324,15 @@ def edit_document(
 ) -> dict[str, Any]:
     original = _read(reference, root)
     if xml_revision(original) != expected_revision:
-        raise ValueError("XML revision conflict")
+        raise BridgeDomainError(
+            "STALE_REVISION",
+            "XML revision conflict",
+            retryable=True,
+            details={
+                "expected_revision": expected_revision,
+                "actual_revision": xml_revision(original),
+            },
+        )
     current = original
     base_required = {"path", "tag", "expected_raw_value", "value"}
     for change in changes:

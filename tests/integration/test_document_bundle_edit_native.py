@@ -12,6 +12,7 @@ from pok.engine.pob_documents import (
     read_document,
 )
 from pok.engine.tree.graph import TreeGraph
+from pok.engine.ui_bridge import BridgeDomainError, compute_xml, render_item
 from pok.pob.buildxml import BuildSpec, GemSpec, ItemSpec, SkillGroupSpec, to_xml
 from pok.pob.versions import find_luajit, resolve_snapshot
 
@@ -92,11 +93,15 @@ def test_native_item_passive_and_gem_bundle_preserves_original(tmp_path):
         },
     ]
     child = edit_document(parent, inspected["xml_revision"], changes, root=tmp_path)
+    with pytest.raises(BridgeDomainError) as stale:
+        edit_document(parent, child["xml_revision"], changes, root=tmp_path)
+    assert stale.value.code == "STALE_REVISION"
     after = measure_document(child["xml_ref"], stats=["Life"], use_cache=False, root=tmp_path)
     assert after["stats"]["Life"] > before["stats"]["Life"]
     assert read_document(parent, root=tmp_path)["xml_text"] == xml
     assert extra in read_document(child["xml_ref"], root=tmp_path)["xml_text"]
     assert after["meta"]["nativeSelection"]["actual"]["effect_id"] == "SparkPlayer"
+    assert after["pob_commit"]
     full = load_document_measurement(
         after["document_measurement_ref"], child["xml_ref"], root=tmp_path
     )
@@ -104,3 +109,22 @@ def test_native_item_passive_and_gem_bundle_preserves_original(tmp_path):
     # Parent remains a usable, independently measurable restore target.
     restored = measure_document(parent, stats=["Life"], use_cache=False, root=tmp_path)
     assert restored["stats"]["Life"] == before["stats"]["Life"]
+
+
+def test_pok_ui_convenience_tools_use_exact_xml_and_native_item_services(tmp_path, monkeypatch):
+    monkeypatch.setenv("POK_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("POK_CACHE_HOME", str(tmp_path / "cache"))
+    xml = to_xml(BuildSpec(class_name="Sorceress", ascendancy="Sorceress1", level=20))
+
+    computed = compute_xml(xml, ["Life"], use_cache=False)
+    assert computed["ok"] is True
+    assert computed["stats"]["Life"] > 0
+    assert computed["xml_sha256"] == computed["xml_revision"].removeprefix("sha256:")
+    assert computed["source_xml_ref"] == computed["diagnostics"]["source_xml_ref"]
+    assert computed["pob_commit"] == resolve_snapshot().commit
+
+    rendered = render_item({"kind": "base", "id": "Iron Ring"})
+    assert rendered["ok"] is True, rendered
+    assert rendered["text"].startswith("Rarity: NORMAL\n")
+    assert "Iron Ring" in rendered["text"]
+    assert rendered["diagnostics"][0]["pob_commit"] == resolve_snapshot().commit

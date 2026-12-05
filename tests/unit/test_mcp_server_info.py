@@ -27,10 +27,33 @@ def _via_client(timeout_s: float) -> tuple[dict[str, Any], float]:
         async with Client(mcp) as client:
             started = time.perf_counter()
             result = await asyncio.wait_for(client.call_tool("server_info", {}), timeout=timeout_s)
+            data = result.data
+            if isinstance(data, dict) and data.get("stored_tool_result") is True:
+                chunks, offset = [], 0
+                result_id = data["result_ref"]["$pok_result"]
+                while True:
+                    page = (
+                        await client.call_tool(
+                            "get_tool_result",
+                            {
+                                "result_id": result_id,
+                                "path": "/result",
+                                "mode": "json",
+                                "offset": offset,
+                            },
+                        )
+                    ).data
+                    chunks.append(page["chunk"])
+                    if page["next_offset"] is None:
+                        return json.loads("".join(chunks)), time.perf_counter() - started
+                    offset = page["next_offset"]
             return result, time.perf_counter() - started
 
     result, elapsed = asyncio.run(main())
-    data = result.data if isinstance(result.data, dict) else json.loads(result.content[0].text)
+    if isinstance(result, dict):
+        data = result
+    else:
+        data = result.data if isinstance(result.data, dict) else json.loads(result.content[0].text)
     return dict(data), elapsed
 
 
@@ -68,25 +91,37 @@ def test_지문_등록부는_FastMCP_스키마와_같다() -> None:
     assert "ctx" not in expected["assemble_pob"]
 
 
-def test_identity_stays_inline_and_full_capabilities_are_retrievable():
+def test_identity_uses_authoritative_result_paging_and_capabilities_are_retrievable():
     from fastmcp import Client
     from fastmcp.tools.function_tool import FunctionTool
 
+    from pok.artifacts import tool_results
     from pok.mcp import server
 
     info = server.server_info()
     encoded = FunctionTool.from_function(server.server_info.__wrapped__).convert_result(info)
-    assert server._wire_size(encoded) <= server._WIRE_RESULT_BYTES - 512
+    assert server._wire_size(encoded) > server._WIRE_RESULT_BYTES - 512
     assert info["capabilities"]["details_tool"] == "get_server_capabilities"
+    assert info["capabilities"]["ui_bridge"] == {"format": "pok.ui-bridge.v1"}
+    assert info["tools"]["compute_pob_xml"] == ["stats", "xml"]
+    assert info["tools"]["render_pob_item"] == ["request"]
 
     async def exercise():
         async with Client(mcp) as client:
+            info_response = await client.call_tool("server_info", {})
+            assert info_response.data["stored_tool_result"] is True
             response = await client.call_tool("get_server_capabilities", {})
-            assert response.data == server.get_server_capabilities()
+            if response.data.get("stored_tool_result") is True:
+                payload, _ = tool_results.load_result(response.data["result_ref"]["$pok_result"])
+                capabilities = payload["result"]
+            else:
+                capabilities = response.data
+            assert capabilities == server.get_server_capabilities()
             assert (
-                response.data["request_execution"]["server_instance"]
+                capabilities["request_execution"]["server_instance"]
                 == (info["capabilities"]["request_execution"]["server_instance"])
             )
-            assert response.data["pob_documents"]["effect_selection"]
+            assert capabilities["pob_documents"]["effect_selection"]
+            assert capabilities["ui_bridge"]["required_tools"]
 
     asyncio.run(exercise())
