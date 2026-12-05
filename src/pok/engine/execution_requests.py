@@ -22,6 +22,7 @@ import anyio
 
 from pok.common.execution import ExecutionScope, ExecutionStopped, bind_execution
 from pok.engine import execution_journal
+from pok.engine.ui_bridge import BridgeDomainError
 
 
 class RequestExecutionError(RuntimeError):
@@ -75,11 +76,17 @@ class RequestManager:
             reference.get("format") != "pok.execution-ref.v1"
             or reference.get("server_instance") != self.instance
         ):
-            raise ValueError("Execution ref belongs to another server or has an unsupported format")
+            raise BridgeDomainError(
+                "NOT_FOUND",
+                "Execution ref belongs to another server or has an unsupported format",
+            )
         with self._lock:
             entry = self._entries.get(reference["request_id"])
         if entry is None:
-            raise ValueError("Execution is unavailable; absence does not prove completion")
+            raise BridgeDomainError(
+                "NOT_FOUND",
+                "Execution is unavailable; absence does not prove completion",
+            )
         return entry
 
     def status(self, reference: Mapping[str, Any]) -> dict[str, Any]:
@@ -107,7 +114,11 @@ class RequestManager:
     def result(self, reference: Mapping[str, Any]) -> Any:
         entry = self._lookup(reference)
         if entry.scope.snapshot()["state"] != "completed" or not entry.result_available:
-            raise ValueError("No completed result is available; inspect execution status")
+            raise BridgeDomainError(
+                "NOT_FOUND",
+                "No completed result is available; inspect execution status",
+                details={"state": entry.scope.snapshot()["state"]},
+            )
         return entry.result
 
     async def run(

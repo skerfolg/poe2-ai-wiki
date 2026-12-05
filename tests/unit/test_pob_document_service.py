@@ -13,6 +13,7 @@ from pok.engine.pob_documents import (
     prepare_delivery,
     read_document,
 )
+from pok.engine.ui_bridge import BridgeDomainError
 from pok.mcp import server
 from pok.pob import codec
 
@@ -113,6 +114,16 @@ def test_published_child_preserves_parent_and_unknown_content(document, tmp_path
     assert raw(child["xml_ref"], tmp_path) == XML.replace('mode="1"', 'mode="2"').encode()
     assert child["spec_and_metadata_rebinding"] == "not_performed"
     assert list_builds(root=tmp_path) == ()
+
+
+def test_stale_revision_is_a_stable_refusal_and_publishes_nothing(document, tmp_path):
+    before = set((tmp_path / "artifacts/builds").iterdir())
+    with pytest.raises(BridgeDomainError) as caught:
+        edit_document(document, "sha256:" + "0" * 64, [change()], root=tmp_path)
+    assert caught.value.code == "STALE_REVISION"
+    assert caught.value.payload()["error"]["retryable"] is True
+    assert set((tmp_path / "artifacts/builds").iterdir()) == before
+    assert raw(document, tmp_path) == XML.encode()
 
 
 def test_failed_batch_publishes_nothing_and_noop_reuses_reference(document, tmp_path):
@@ -249,6 +260,31 @@ def test_mcp_inspection_to_explicit_edit_roundtrip(monkeypatch, document, tmp_pa
                 '<StatSetIndex grantedEffect="SparkPlayer" index="2"/>'
                 in raw(inserted["xml_ref"], tmp_path).decode()
             )
+            stale = await client.call_tool(
+                "edit_pob_document",
+                {
+                    "xml_ref": document,
+                    "expected_revision": "sha256:" + "0" * 64,
+                    "changes": [change()],
+                },
+                raise_on_error=False,
+            )
+            assert stale.is_error
+            assert stale.structured_content["error"]["code"] == "STALE_REVISION"
+            assert stale.meta["pok_execution"]["format"] == "pok.execution-ref.v1"
+            missing = await client.call_tool(
+                "read_pob_document",
+                {
+                    "xml_ref": {
+                        "artifact_id": "missing-document",
+                        "name": "original.xml",
+                        "sha256": "sha256:" + "0" * 64,
+                    }
+                },
+                raise_on_error=False,
+            )
+            assert missing.is_error
+            assert missing.structured_content["error"]["code"] == "NOT_FOUND"
 
     asyncio.run(exercise())
 

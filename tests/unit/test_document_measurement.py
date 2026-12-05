@@ -5,7 +5,9 @@ import pytest
 from pok.artifacts.design import list_builds
 from pok.artifacts.store import record_immutable_build
 from pok.engine.pob_documents import load_document_measurement, measure_document
+from pok.engine.ui_bridge import BridgeDomainError
 from pok.pob.runner import PobResult
+from pok.pob.versions import pinned_commit
 
 XML = '\ufeff<PathOfBuilding2>\r\n<!--keep--><Unknown value="한글"/>\r\n</PathOfBuilding2>'
 
@@ -58,6 +60,10 @@ def test_measurement_uses_exact_xml_and_keeps_unfiltered_native_result(tmp_path,
     assert loaded["measurement"]["stats"] == {"Life": 100, "CombinedDPS": 200}
     assert loaded["binding"] == "verified_exact_xml_subject"
     assert loaded["execution_identity"] == "not_verified"
+    assert result["source_xml_ref"] == reference
+    assert result["pob_commit"] == pinned_commit()
+    assert loaded["pob_commit"] == result["pob_commit"]
+    assert loaded["measurement"]["pob_commit"] == result["pob_commit"]
     assert list_builds(root=tmp_path) == ()
 
 
@@ -116,6 +122,21 @@ def test_invalid_native_timeout_never_starts_calculation(tmp_path, calculator, t
     with pytest.raises(ValueError):
         measure_document(reference, native_timeout_s=timeout, root=tmp_path)
     assert calculator == []
+
+
+def test_missing_configured_runtime_has_stable_incompatible_runtime_code(tmp_path, monkeypatch):
+    from pok.pob import runner
+
+    reference = document(tmp_path)
+
+    def missing(*args, **kwargs):
+        raise FileNotFoundError("configured PoB snapshot is absent")
+
+    monkeypatch.setattr(runner, "run_xml", missing)
+    with pytest.raises(BridgeDomainError) as caught:
+        measure_document(reference, root=tmp_path)
+    assert caught.value.code == "INCOMPATIBLE_RUNTIME"
+    assert caught.value.details["pob_commit"] == pinned_commit()
 
 
 @pytest.mark.parametrize("buff_stages", [False, True])

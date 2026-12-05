@@ -1,71 +1,52 @@
 # Current Plan
 
+**Status**: active
+**Policy**: [Workflow Governance](WORKFLOW-GOVERNANCE.md)
+**History index**: [HISTORY-MAP.md](HISTORY-MAP.md)
+**Integration branch**: `main`
+**Integration branch override**: `skerfolg/pok-integration-engine-audit`에서 단일
+`BI-ui-bridge` PR을 격리해 검증하며 target은 `main`이다. override는 이 PR이 merge되거나
+abandon될 때까지 유지한다.
+
 ## Active Lane
 
-Lane: `BI-search-revision` — active, 2026-11-05 사용자 goal 승인.
-실행 동결의 기준 main은 `dd6559f`(PR156 병합), 브랜치 `codex/pok-search-revision`.
-후속 문서 작업은 PR157 병합 `98f5852`와 동기화했다. 이전 동결 시험의 소스는 그대로다.
-이 작업 트리는 `.local/pok-search-revision`이며 원래 폴더 WIP는 보존한다.
-2026-11-06 사용자가 커밋·푸시 및 main 병합을 승인했다. f448fa7까지 원격 반영했고,
-PR158에서 병합 전 검증 중이다. 첫 Windows/macOS CI의 동일10실패는 오래된 모의
-검사 보고서·설계 참조와 server_info 응답 크기로 확인했다. 모의 객체/참조를 갱신하고
-상세 조회를 유지하며 인라인 요약을 줄인 뒤 실패 경로 포함24검사가 통과했다.
-수정판 CI와 로컬 PoB 통합 결과를 확인한 뒤 병합한다. 원래 폴더 WIP는 유지한다.
-[실행 계획](POK_SEARCH_REVISION_PLAN.md), [검토 근거](POK_GENERATION_SEARCH_REVIEW_FINDINGS.md).
-기존 기록은 [원문 보존](POK_SEARCH_PREVIOUS_PLAN.md)으로 이동했다.
+Lane: `BI-ui-bridge` — active, 2026-12-04 owner가 phase 1 구현·검증·PR 승인.
+통합 경계는 MCP stdio PoB-document workflow다. additive `pok.ui-bridge.v1`을 게시하고
+기존 도구·성공 필드·16KB stored-result·`pok.execution-ref.v1`을 보존한다.
+standalone PoB worker 수렴과 구조적 item/tree/gem 편집은 이 lane의 범위 밖이다.
+기준 main은 `dac0c22`(PR158 병합), 브랜치는 `skerfolg/pok-integration-engine-audit`이다.
+[소비 계약](POK_UI_BRIDGE.md), [제품 경계](BLUEPRINT.md#7-pok-ui-연동).
 
 ## Status Graph
 
 ```mermaid
 flowchart LR
- S1[S1 표현 검증 done] --> S2[S2 평가 동결 done]
- S2 --> S3[S3 판단4회 종료]
- S3 --> S4[S4 조건 불충족 미실행]
- S4 --> S5[S5 교정·로컬 검증 done]
- S5 --> S6[S6 사용자 검토: 품질 개선 실패]
- S6 --> A1[A1 자율 1~5 실행 구조 구현]
- A1 --> A2[A2 최소 검사·실제 MCP 확인 done]
- A2 --> A3[A3 젬링·활 1~3 제출·검사 완료: 복구 포함]
- A3 --> A4[A4 사용자 피드백 수령]
- A4 --> B1[B1 자원·치명타·고가치 판단 보완]
- B1 --> B2[B2 격노 아이스샷: 능력치 미해결·시간 종료]
- B2 --> B3[B3 동결안·레퍼런스 기능 비교 완료]
- B3 --> B4[B4 개선·제로 베이스 재검증 승인]
- B4 --> C1[C1 출처 보호·변이 접근·공유 투자 탐색 보완 done]
- C1 --> C2[C2 새 기록·새 세션: 1·2 완료 / 3 시간 초과]
- C2 --> C3[C3 기존안·레퍼런스 비교·새 문제 보고 done]
- C3 --> C4[C4 아이템 선정 질적 개선 사용자 확인]
- C4 --> C5[C5 남은 핵심 선택·3/4단계 경계 반영 검토]
- C5 --> D1[D1 웹참고방법 명명·정보원 경계/연결 확인 done]
- D1 --> D2[D2 PoK 설계·웹 검증→PoB 복구 포함 완료]
- D2 --> D3[D3 동일 단계 비교·전달물 검증 done]
- D3 --> D4[D4 핵심 기재·설명 개선 사용자 확인·성능 미입증]
- D4 --> E1[E1 종결 옵션·공동 재투자 개정 복구 포함 완료]
- E1 --> E2[E2 같은 조건 Arrow DPS 8.57배·전달 검증 done]
- E2 --> E3[E3 사용자 검토 대기·잔여 고점·188 미해결]
- E3 --> F1[F1 성유·과대망상 전용 후보 조회와 문구 인식 검증 done]
- F1 --> F2[F2 최종 트리와 성유 공동 비교 pending]
- F1 --> M1[M1 사용자 승인 main 병합 검증 진행]
+ U1[U1 capability·identity done] --> U2[U2 schema·stable errors done]
+ U2 --> U3[U3 representative flow tests done]
+ U3 --> U4[U4 focused and native verification done]
+ U4 --> U5[U5 PR and CI active]
 ```
 
 ## Baseline Structure
 
-| 단계 | 상태 | 종료 기준 |
+| Sub | Status | Exit criterion |
 |---|---|---|
-| S1 | done | 기존 필드로 가정·근거·선택·재검토를 표현하고 연결/누락을 검증 |
-| S2 | done | 새 과제·입력·대조 정책·판정·예산 고정 |
-| S3 | done: 3 timeouts / 1 submission | 동일 조건 판단4회, 각45분 이내, 실제 PoB 평가 |
-| S4 | not run: condition unmet | S3 성과가 조건을 충족하면 추가4회 이하 |
-| S5 | done | 확인된 부족만 수정·해당 검증 |
-| S6 | active | 사용자 실물 검토와 채택/보류 판단, PR 준비 |
+| U1 | done | discovery에 version, required tools, live engine/PoB identity를 노출 |
+| U2 | done | artifact/evidence schema와 stable domain refusal envelope 추가 |
+| U3 | done | capture→inspect→CAS edit→optional compute→read, stale/parent 불변 회귀 |
+| U4 | done | focused unit, native integration, Ruff/Mypy와 governance guard 통과 |
+| U5 | active | commit/push, PR 생성, 필수 checks green 또는 외부 blocker 기록 |
 
 ## Canonical Next Step
 
-**성유 후속 검토: 사용자가 최종 Unforgiving 증분4포인트와 히든 성유 후보 누락을
-지적했다. [확인 결과](POK_ANOINT_DISCOVERY_FINDINGS.md)에 따라 acquisition 기반
-조회·전용 후보 자동 입력·할당 판정을 보완한다. KB의 전용17개에는 자로크처럼
-노터블이 아닌 주얼 홈도 있다. 후보별 완성 조합의 실제 성유/트리 재평가는 다음
-검증이며 이번 조회 보완을 새 성유 선정 완료로 기록하지 않는다.**
+**U5: 검증된 additive bridge diff를 commit/push하고 main 대상 PR을 연 뒤 필수 CI를
+확인한다. merge는 사용자가 수행하며 standalone worker 수렴이나 pok-ui 저장 상태 변경은
+이 PR에 추가하지 않는다.**
+
+### Temporarily closed BI-search-revision evidence
+
+PR158은 main `dac0c22`에 병합됐다. 아래 사용자 검토·성유 공동 비교·#188 품질 목표는
+완료되지 않았으며 [WORK-BACKLOG](WORK-BACKLOG.md)의 waiting lane으로 보존한다.
 
 **11월6일 실제 피드백 개정의3~5단계·전달 검증을 완료했다.
 [개정 결과](POK_ENDGAME_REFINEMENT_RESULTS.md)의 동일95레벨·명시 대상 조건에서
@@ -180,14 +161,22 @@ fed34048201dd8615f6ffe6e2301fd643b8de94438a53d06806a7d26197f6742,
 
 ## Deferred Candidates
 
-pok-ui 개발, 승인 밖 모델 시험, 새 솔버/대형 스키마는 범위 밖이다.
+standalone PoB worker 수렴, 구조적 item/tree/gem 편집, 승인 밖 모델 시험과 새 솔버는
+별도 lane 후보다.
+
+## Open Decisions
+
+- 이 engine lane의 blocking 결정은 없다. pok-ui adapter 적용·pending proposal persistence와
+  standalone worker 수렴은 sibling repository 또는 후속 lane에서 별도로 결정한다.
 
 ## Verification
 
-최신 일반 개선: 관련 단위36개·변경 파일 Ruff·3파일 Mypy 통과. 실제 전용 MCP에서
-사용자 고정 승격 거부·공용 변이 풀·조립 도구 비노출을 확인했다. 종료 후에도
-제품 코드/생성안 변경0이며 새 통합/원격 반영/PR 생성은 수행하지 않았다.
-이 검증은 의미 판단·실현 가능성·빌드 품질 인증이 아니다.
+전체 unit은 2,836 passed/38 skipped, bridge 관련 native integration은 통과했다. child
+worktree의 `external/pob/5d173cb`는 원본 checkout의 동일 exact pin
+`5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6`을 가리키는 gitignored symlink로만 제공했고
+제품 파일로 커밋하지 않는다. CI와 같은 Ruff check/format, 전체 package Mypy, generation
+strict Mypy, import-linter가 통과했다. `server_info`가 identity 때문에 inline budget을
+넘는 경우 기존 stored-result notice와 `get_tool_result(mode="json")` 자동 회수를 사용한다.
 
 ## Previous Verification Notes
 
