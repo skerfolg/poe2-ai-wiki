@@ -50,6 +50,7 @@ def _descriptor(pob_commit: str = "a" * 40) -> dict:
 def test_descriptor_publishes_required_surface_formats_limits_and_schemas():
     contract = _descriptor()
     assert contract["format"] == "pok.ui-bridge.v1"
+    assert contract["version"] == 1
     assert contract["transport"] == {
         "protocol": "mcp",
         "framing": "stdio",
@@ -59,12 +60,15 @@ def test_descriptor_publishes_required_surface_formats_limits_and_schemas():
     assert contract["required_tools"][:2] == ["compute_pob_xml", "render_pob_item"]
     assert contract["formats"]["execution_ref"] == "pok.execution-ref.v1"
     assert contract["formats"]["stored_result"] == "pok.tool-result.v1"
+    assert contract["formats"]["stored_result_notice"] == "pok.stored-tool-result.v1"
     assert contract["limits"] == {
         "inline_wire_bytes": 16_000,
         "stored_result_page_bytes": 4096,
         "max_xml_bytes": 8 * 1024 * 1024,
         "max_stats": 1024,
         "compute_pob_xml_timeout_s": 180,
+        "compute_pob_xml_native_timeout_s": 180,
+        "compute_pob_xml_supervised_request_timeout_s": 1800,
         "render_pob_item_timeout_s": 45,
     }
     assert contract["pok_ui_tools"]["compute_pob_xml"]["large_result"].startswith(
@@ -115,13 +119,37 @@ def test_discovery_surfaces_point_to_the_same_live_contract():
     info = server.server_info(include_kb_diagnostics=False)
     capabilities = server.get_server_capabilities()
     contract = server.get_ui_bridge_contract()
-    assert info["capabilities"]["ui_bridge"] == {"format": "pok.ui-bridge.v1"}
-    assert capabilities["ui_bridge"]["format"] == contract["format"]
-    assert capabilities["ui_bridge"]["identity"] == contract["identity"]
+    expected = {
+        "format": "pok.ui-bridge.v1",
+        "version": 1,
+        "tools": list(ui_bridge.REQUIRED_TOOLS),
+        "error_codes": list(ui_bridge.ERROR_CODES),
+        "identity": {"format": "pok.runtime-identity.v1", "api_version": 1},
+        "execution": {
+            "format": "pok.execution-ref.v1",
+            "request_meta": "_meta.pok_execution",
+            "result_meta": "_meta.pok_execution",
+            "maximum_timeout_s": 1800,
+        },
+        "stored_results": {
+            "format": "pok.stored-tool-result.v1",
+            "reader": "get_tool_result",
+            "mode": "json",
+        },
+    }
+    for key, value in expected.items():
+        assert capabilities["ui_bridge"][key] == value
+        assert info["capabilities"]["ui_bridge"][key] == value
+    assert capabilities["ui_bridge"]["bridge_identity"] == contract["identity"]
     assert set(contract["required_tools"]) <= set(info["tools"])
-    for function in (server.get_server_capabilities, server.get_ui_bridge_contract):
-        converted = FunctionTool.from_function(function.__wrapped__).convert_result(function())
-        assert server._wire_size(converted) <= server._WIRE_RESULT_BYTES - 512
+    capabilities_wire = FunctionTool.from_function(
+        server.get_server_capabilities.__wrapped__
+    ).convert_result(capabilities)
+    contract_wire = FunctionTool.from_function(
+        server.get_ui_bridge_contract.__wrapped__
+    ).convert_result(contract)
+    assert server._wire_size(capabilities_wire) > server._WIRE_RESULT_BYTES - 512
+    assert server._wire_size(contract_wire) <= server._WIRE_RESULT_BYTES - 512
 
     async def exercise():
         async with Client(server.mcp) as client:
@@ -218,17 +246,18 @@ def test_bridge_error_payload_is_stable_and_additive():
     error = ui_bridge.BridgeDomainError(
         "STALE_REVISION",
         "XML revision conflict",
-        retryable=True,
+        recoverable=True,
         details={"expected_revision": "sha256:old", "actual_revision": "sha256:new"},
     )
     assert isinstance(error, ValueError)
     assert error.payload() == {
-        "format": "pok.ui-bridge-error.v1",
+        "format": "pok.ui-bridge.error.v1",
         "ok": False,
         "error": {
+            "format": "pok.ui-bridge.error.v1",
             "code": "STALE_REVISION",
             "message": "XML revision conflict",
-            "retryable": True,
+            "recoverable": True,
             "details": {
                 "expected_revision": "sha256:old",
                 "actual_revision": "sha256:new",
@@ -266,7 +295,14 @@ def test_bridge_timeout_keeps_mcp_error_and_adds_stable_code(monkeypatch):
             )
             assert entered.is_set()
             assert reply.is_error
+            assert reply.structured_content["error"]["format"] == "pok.ui-bridge.error.v1"
             assert reply.structured_content["error"]["code"] == "TIMEOUT"
+            assert reply.structured_content["error"]["recoverable"] is True
+            assert reply.structured_content["error"]["execution_ref"] == {
+                "format": "pok.execution-ref.v1",
+                "server_instance": manager.instance,
+                "request_id": identity,
+            }
             assert reply.meta["pok_execution"] == {
                 "format": "pok.execution-ref.v1",
                 "server_instance": manager.instance,

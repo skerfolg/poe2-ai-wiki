@@ -102,7 +102,12 @@ def test_identity_uses_authoritative_result_paging_and_capabilities_are_retrieva
     encoded = FunctionTool.from_function(server.server_info.__wrapped__).convert_result(info)
     assert server._wire_size(encoded) > server._WIRE_RESULT_BYTES - 512
     assert info["capabilities"]["details_tool"] == "get_server_capabilities"
-    assert info["capabilities"]["ui_bridge"] == {"format": "pok.ui-bridge.v1"}
+    assert info["capabilities"]["ui_bridge"]["format"] == "pok.ui-bridge.v1"
+    assert info["capabilities"]["ui_bridge"]["version"] == 1
+    assert info["capabilities"]["ui_bridge"]["execution"]["maximum_timeout_s"] == 1800
+    assert (
+        info["capabilities"]["ui_bridge"]["stored_results"]["format"] == "pok.stored-tool-result.v1"
+    )
     assert info["tools"]["compute_pob_xml"] == ["stats", "xml"]
     assert info["tools"]["render_pob_item"] == ["request"]
 
@@ -122,6 +127,6 @@ def test_identity_uses_authoritative_result_paging_and_capabilities_are_retrieva
                 == (info["capabilities"]["request_execution"]["server_instance"])
             )
             assert capabilities["pob_documents"]["effect_selection"]
-            assert capabilities["ui_bridge"]["required_tools"]
+            assert capabilities["ui_bridge"]["tools"]
 
     asyncio.run(exercise())

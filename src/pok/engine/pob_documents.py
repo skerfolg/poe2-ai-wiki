@@ -327,7 +327,7 @@ def edit_document(
         raise BridgeDomainError(
             "STALE_REVISION",
             "XML revision conflict",
-            retryable=True,
+            recoverable=True,
             details={
                 "expected_revision": expected_revision,
                 "actual_revision": xml_revision(original),

@@ -7,9 +7,35 @@ PoB worker 프로토콜을 포함하지 않는다. standalone worker의 통합·
 ## 발견과 호환
 
 1. `server_info(include_kb_diagnostics=false)`를 호출한다.
-2. `capabilities.ui_bridge.format`이 `pok.ui-bridge.v1`인지 확인한다.
-3. `get_server_capabilities().ui_bridge`에서 필수 도구와 live identity를 확인한다.
+2. `capabilities.ui_bridge`를 아래 v1 schema로 검증한다. 같은 bounded 객체는
+   `server_info.capabilities.ui_bridge`와 `get_server_capabilities().ui_bridge`에 있다.
+3. `server_info.identity`에서 live runtime identity를 확인한다.
 4. `get_ui_bridge_contract`에서 전체 제한·스키마·오류·호환 규칙을 읽는다.
+
+```json
+{
+  "format": "pok.ui-bridge.v1",
+  "version": 1,
+  "tools": ["compute_pob_xml", "render_pob_item", "get_tool_result"],
+  "error_codes": ["STALE_REVISION", "CANCELLED", "TIMEOUT", "NOT_FOUND", "INCOMPATIBLE_RUNTIME", "INTERNAL"],
+  "identity": {"format": "pok.runtime-identity.v1", "api_version": 1},
+  "execution": {
+    "format": "pok.execution-ref.v1",
+    "request_meta": "_meta.pok_execution",
+    "result_meta": "_meta.pok_execution",
+    "maximum_timeout_s": 1800
+  },
+  "stored_results": {
+    "format": "pok.stored-tool-result.v1",
+    "reader": "get_tool_result",
+    "mode": "json"
+  }
+}
+```
+
+`tools` 실제 값에는 아래 문서 workflow 도구까지 전부 들어간다. `identity`는 schema
+선언이고 live 값은 `server_info.identity`다. descriptor의 exact commit tuple과 혼동하지
+않는다.
 
 현행 pok-ui production consumer가 요구하는 `server_info.identity`는 다음
 `RuntimeIdentity` shape다. digest는 `sha256:` 접두 없는 64자리 lowercase hex다.
@@ -76,8 +102,11 @@ immutable document artifact로 저장하고 그 reference를 기존 문서 측�
 성공 응답은 기존 문서 측정 필드에 `ok: true`, `calculation_path`, 접두 없는
 `xml_sha256`, 그리고 exact artifact provenance를 더한다. `stats=["*"]`는 전체 native
 statistics이고, `source_xml_ref`, `xml_revision`, `pob_commit`,
-`document_measurement_ref`가 결과의 입력과 pin을 고정한다. 계산은 native command를 포함해
-180초 absolute budget이며 progress가 deadline을 늘리지 않는다.
+`document_measurement_ref`가 결과의 입력과 pin을 고정한다. pok-ui가 감독·취소·결과 회수에
+쓰는 MCP request budget은 최대 1,800초이며 progress가 deadline을 늘리지 않는다. 그 안에서
+실제 단일 native PoB 계산의 timeout은 계속 최대 180초다. 1,800초 선언은 native 계산 상한을
+늘리는 뜻이 아니라 artifact 저장, 감독 종료, stored-result 회수까지 같은 execution ref로
+관찰할 수 있게 하는 상한이다.
 
 `render_pob_item` 입력은 pok-ui의 `ItemRenderRequest`와 같다.
 
@@ -118,7 +147,8 @@ budget이다.
    이 단계는 apply가 아니며 사용자 승인·apply·undo·redo는 pok-ui가 소유한다.
 
 `server_info`를 포함해 XML이나 measurement가 inline limit 16,000 bytes를 넘으면 기존
-`pok.tool-result.v1` notice가 온다. `get_tool_result(mode="json")`을 `next_offset=null`까지
+`pok.tool-result.v1` 저장 payload를 가리키는 additive
+`format="pok.stored-tool-result.v1"` notice가 온다. `get_tool_result(mode="json")`을 `next_offset=null`까지
 호출하며 `result_sha256`·`result_bytes`를 검증한다. page offset은 Unicode code point
 기준이고 page budget은 4,096 bytes다. pok-ui의 `callResult`가 이 절차를 자동 수행하므로
 notice를 domain result로 해석하지 않는다.
@@ -154,16 +184,26 @@ restart recovery는 검증된 checkpoint 회수이며 작업 replay가 아니다
 
 ```json
 {
-  "format": "pok.ui-bridge-error.v1",
+  "format": "pok.ui-bridge.error.v1",
   "ok": false,
   "error": {
+    "format": "pok.ui-bridge.error.v1",
     "code": "STALE_REVISION",
     "message": "XML revision conflict",
-    "retryable": true,
-    "details": {}
+    "recoverable": true,
+    "details": {},
+    "execution_ref": {
+      "format": "pok.execution-ref.v1",
+      "server_instance": "<32 hex>",
+      "request_id": "<32 hex>"
+    }
   }
 }
 ```
+
+supervised domain refusal의 `error.execution_ref`와 MCP `_meta.pok_execution`은 같은 값을
+가리킨다. 따라서 pok-ui는 `isError`를 유지한 채 오류를 분기하고 status/cancel/result
+도구로 같은 실행을 조회할 수 있다.
 
 안정 code는 `STALE_REVISION`, `CANCELLED`, `TIMEOUT`, `NOT_FOUND`,
 `INCOMPATIBLE_RUNTIME`, `INTERNAL`이다. code 의미를 분기 기준으로 사용하고 message는 진단

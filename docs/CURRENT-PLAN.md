@@ -24,7 +24,7 @@ flowchart LR
  U1[U1 capability·identity done] --> U2[U2 schema·stable errors done]
  U2 --> U3[U3 representative flow tests done]
  U3 --> U4[U4 focused and native verification done]
- U4 --> U5[U5 PR and CI active]
+ U4 --> U5[U5 PR159 consumer contract fix active]
 ```
 
 ## Baseline Structure
@@ -35,13 +35,14 @@ flowchart LR
 | U2 | done | artifact/evidence schema와 stable domain refusal envelope 추가 |
 | U3 | done | capture→inspect→CAS edit→optional compute→read, stale/parent 불변 회귀 |
 | U4 | done | focused unit, native integration, Ruff/Mypy와 governance guard 통과 |
-| U5 | active | commit/push, PR 생성, 필수 checks green 또는 외부 blocker 기록 |
+| U5 | active | pok-ui validator 실물과 discovery/error/budget 계약 일치, cross smoke ready, PR159 갱신 |
 
 ## Canonical Next Step
 
-**U5: 검증된 additive bridge diff를 commit/push하고 main 대상 PR을 연 뒤 필수 CI를
-확인한다. merge는 사용자가 수행하며 standalone worker 수렴이나 pok-ui 저장 상태 변경은
-이 PR에 추가하지 않는다.**
+**U5: PR159 merge review에서 확인된 실제 pok-ui validator 불일치를 고치고, engine의 실제
+discovery/error를 TypeScript validator와 `negotiatePokUiBridge`에 통과시켜 compatibility
+`ready`를 확인한다. merge는 사용자가 수행하며 standalone worker 수렴이나 pok-ui 저장
+상태 변경은 이 PR에 추가하지 않는다.**
 
 ### Temporarily closed BI-search-revision evidence
 
@@ -171,12 +172,17 @@ standalone PoB worker 수렴, 구조적 item/tree/gem 편집, 승인 밖 모델 
 
 ## Verification
 
-전체 unit은 2,836 passed/38 skipped, bridge 관련 native integration은 통과했다. child
+전체 unit은 2,838 passed/38 skipped, bridge 관련 native integration 2건은 통과했다. child
 worktree의 `external/pob/5d173cb`는 원본 checkout의 동일 exact pin
 `5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6`을 가리키는 gitignored symlink로만 제공했고
 제품 파일로 커밋하지 않는다. CI와 같은 Ruff check/format, 전체 package Mypy, generation
 strict Mypy, import-linter가 통과했다. `server_info`가 identity 때문에 inline budget을
 넘는 경우 기존 stored-result notice와 `get_tool_result(mode="json")` 자동 회수를 사용한다.
+2026-12-13 실제 engine MCP에 production `PokConnection`을 연결한 cross smoke는 discovery를
+페이지 회수하고 `validatePokUiBridgeCapability`·`negotiatePokUiBridge`에서 compatibility
+`ready`를 확인했다. 실제 stale CAS `isError`도 `pok.ui-bridge.error.v1`, recoverable,
+동일 `pok.execution-ref.v1`로 TypeScript validator를 통과했다. pok-ui `main-mcp` 13건도
+통과했다.
 
 ## Previous Verification Notes
 

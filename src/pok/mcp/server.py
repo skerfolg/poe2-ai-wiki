@@ -160,7 +160,8 @@ _SEARCH_TOOLS = frozenset(
         "evaluate_bundles",
     }
 )
-_SINGLE_CALC_TOOLS = frozenset({"compute_pob", "compute_pob_document", "compute_pob_xml"})
+_SINGLE_CALC_TOOLS = frozenset({"compute_pob", "compute_pob_document"})
+_UI_SUPERVISED_TOOLS = frozenset({"compute_pob_xml"})
 _ITEM_RENDER_TOOLS = frozenset({"render_pob_item"})
 _EXECUTION_CONTROLS = frozenset(
     {
@@ -179,10 +180,25 @@ def _bridge_error_result(
     """Keep MCP error semantics while adding a stable machine-readable refusal."""
     return ToolResult(
         content=[TextContent(type="text", text=str(error))],
-        structured_content=error.payload(),
+        structured_content=error.payload(execution_ref),
         is_error=True,
         meta={"pok_execution": execution_ref} if execution_ref is not None else None,
     )
+
+
+def _attach_bridge_execution_ref(result: ToolResult, execution_ref: dict[str, str]) -> ToolResult:
+    """Bind a supervised refusal to the same ref carried in MCP metadata."""
+    structured = result.structured_content
+    if not result.is_error or not isinstance(structured, dict):
+        return result
+    error = structured.get("error")
+    if not isinstance(error, dict) or error.get("format") != _ui_bridge.ERROR_FORMAT:
+        return result
+    result.structured_content = {
+        **structured,
+        "error": {**error, "execution_ref": dict(execution_ref)},
+    }
+    return result
 
 
 def _execution_budget(tool_name: str, options: dict[str, Any], arguments: dict[str, Any]) -> float:
@@ -193,9 +209,16 @@ def _execution_budget(tool_name: str, options: dict[str, Any], arguments: dict[s
             (45.0, 45.0)
             if tool_name in _ITEM_RENDER_TOOLS
             else (
-                (180.0, 180.0)
-                if tool_name in _SINGLE_CALC_TOOLS
-                else (_REQUEST_TIMEOUT_S, _REQUEST_TIMEOUT_S)
+                (
+                    float(_ui_bridge.SUPERVISED_REQUEST_TIMEOUT_S),
+                    float(_ui_bridge.SUPERVISED_REQUEST_TIMEOUT_S),
+                )
+                if tool_name in _UI_SUPERVISED_TOOLS
+                else (
+                    (180.0, 180.0)
+                    if tool_name in _SINGLE_CALC_TOOLS
+                    else (_REQUEST_TIMEOUT_S, _REQUEST_TIMEOUT_S)
+                )
             )
         )
     )
@@ -451,16 +474,16 @@ def tool[F: Callable[..., Any]](fn: F, *, literal_arguments: frozenset[str] = fr
             if fn.__name__ in _ui_bridge.REQUIRED_TOOLS:
                 state = status["state"]
                 if state in {"cancel_requested", "cancelled"}:
-                    code, retryable = "CANCELLED", True
+                    code, recoverable = "CANCELLED", True
                 elif state in {"deadline_exceeded", "timed_out"}:
-                    code, retryable = "TIMEOUT", True
+                    code, recoverable = "TIMEOUT", True
                 else:
-                    code, retryable = "INTERNAL", False
+                    code, recoverable = "INTERNAL", False
                 return _bridge_error_result(
                     _ui_bridge.BridgeDomainError(
                         code,
                         str(stopped),
-                        retryable=retryable,
+                        recoverable=recoverable,
                         details={"execution_ref": stopped.reference, "state": state},
                     ),
                     stopped.reference,
@@ -499,6 +522,7 @@ def tool[F: Callable[..., Any]](fn: F, *, literal_arguments: frozenset[str] = fr
                 is_error=True,
                 meta={"pok_execution": stopped.reference},
             )
+        result = _attach_bridge_execution_ref(result, reference)
         result.meta = {**(result.meta or {}), "pok_execution": reference}
         if _wire_size(result) > _WIRE_RESULT_BYTES:
             raise ValueError("Execution result exceeds the reserved MCP wire budget")
@@ -1360,7 +1384,19 @@ def _capability_summary(runtime_identity: dict[str, Any] | None = None) -> dict[
         "socket_provenance": ["format"],
         "native_selection_receipt": ["format", "source_field"],
         "pob_documents": ["measurement_ref_format", "selection_report_format"],
-        "ui_bridge": ["format"],
+        "ui_bridge": [
+            "format",
+            "version",
+            "tools",
+            "error_codes",
+            "identity",
+            "execution",
+            "stored_results",
+            "descriptor_tool",
+            "transport",
+            "required_tools",
+            "bridge_identity",
+        ],
     }
     return {
         "details_tool": "get_server_capabilities",

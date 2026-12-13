@@ -10,10 +10,17 @@ from pathlib import Path
 from typing import Any
 
 FORMAT = "pok.ui-bridge.v1"
+VERSION = 1
 IDENTITY_FORMAT = "pok.ui-bridge-identity.v1"
-ERROR_FORMAT = "pok.ui-bridge-error.v1"
+RUNTIME_IDENTITY_FORMAT = "pok.runtime-identity.v1"
+ERROR_FORMAT = "pok.ui-bridge.error.v1"
+STORED_RESULT_NOTICE_FORMAT = "pok.stored-tool-result.v1"
 ARTIFACT_REFERENCE_FORMAT = "pok.artifact-reference.v1"
 EVIDENCE_FORMAT = "pok.ui-bridge-evidence.v1"
+
+SUPERVISED_REQUEST_TIMEOUT_S = 1800
+NATIVE_COMPUTE_TIMEOUT_S = 180
+ITEM_RENDER_TIMEOUT_S = 45
 
 REQUIRED_TOOLS = (
     "compute_pob_xml",
@@ -50,22 +57,29 @@ class BridgeDomainError(ValueError):
         code: str,
         message: str,
         *,
-        retryable: bool = False,
+        recoverable: bool = False,
         details: dict[str, Any] | None = None,
     ) -> None:
         if code not in ERROR_CODES:
             raise ValueError(f"Unsupported UI bridge error code: {code}")
         self.code = code
-        self.retryable = retryable
+        self.recoverable = recoverable
         self.details = dict(details or {})
         super().__init__(message)
 
-    def payload(self) -> dict[str, Any]:
+    @property
+    def retryable(self) -> bool:
+        """Compatibility alias for Python callers predating the UI wire contract."""
+        return self.recoverable
+
+    def payload(self, execution_ref: dict[str, str] | None = None) -> dict[str, Any]:
         error = {
+            "format": ERROR_FORMAT,
             "code": self.code,
             "message": str(self),
-            "retryable": self.retryable,
+            "recoverable": self.recoverable,
             **({"details": self.details} if self.details else {}),
+            **({"execution_ref": dict(execution_ref)} if execution_ref is not None else {}),
         }
         return {"format": ERROR_FORMAT, "ok": False, "error": error}
 
@@ -74,7 +88,7 @@ def compute_xml(
     xml: str,
     stats: list[str] | None = None,
     *,
-    native_timeout_s: float = 180,
+    native_timeout_s: float = NATIVE_COMPUTE_TIMEOUT_S,
     use_cache: bool = True,
 ) -> dict[str, Any]:
     """Adapt pok-ui's direct-XML call to the immutable document service."""
@@ -263,11 +277,13 @@ def descriptor(
     pob_commit = pob_runtime_declaration.get("pob_commit")
     return {
         "format": FORMAT,
+        "version": VERSION,
         "transport": {"protocol": "mcp", "framing": "stdio", "http_endpoint": None},
         "required_tools": list(REQUIRED_TOOLS),
         "formats": {
             "execution_ref": "pok.execution-ref.v1",
             "stored_result": "pok.tool-result.v1",
+            "stored_result_notice": STORED_RESULT_NOTICE_FORMAT,
             "artifact_reference": ARTIFACT_REFERENCE_FORMAT,
             "document_measurement_ref": "pok.document-measurement-ref.v1",
             "error": ERROR_FORMAT,
@@ -296,8 +312,10 @@ def descriptor(
             "stored_result_page_bytes": stored_result_page_bytes,
             "max_xml_bytes": MAX_XML_BYTES,
             "max_stats": 1024,
-            "compute_pob_xml_timeout_s": 180,
-            "render_pob_item_timeout_s": 45,
+            "compute_pob_xml_timeout_s": NATIVE_COMPUTE_TIMEOUT_S,
+            "compute_pob_xml_native_timeout_s": NATIVE_COMPUTE_TIMEOUT_S,
+            "compute_pob_xml_supervised_request_timeout_s": SUPERVISED_REQUEST_TIMEOUT_S,
+            "render_pob_item_timeout_s": ITEM_RENDER_TIMEOUT_S,
         },
         "pok_ui_tools": {
             "compute_pob_xml": {
@@ -313,6 +331,9 @@ def descriptor(
         },
         "execution": {
             "request_metadata": "_meta.pok_execution",
+            "result_metadata": "_meta.pok_execution",
+            "maximum_timeout_s": SUPERVISED_REQUEST_TIMEOUT_S,
+            "native_compute_timeout_s": NATIVE_COMPUTE_TIMEOUT_S,
             "cancellation": "explicit_cancel_execution_or_mcp_cancel_notification",
             "client_wait_cancel": "does_not_imply_server_cancel",
             "recovery": "verified_checkpoint_retrieval_not_replay",
@@ -372,13 +393,28 @@ def descriptor(
 
 
 def capability_summary(contract: dict[str, Any]) -> dict[str, Any]:
-    """Bounded discovery row; the descriptor tool owns the complete schema."""
+    """Bounded discovery row consumed directly by the current pok-ui client."""
     return {
         "format": contract["format"],
+        "version": VERSION,
+        "tools": list(REQUIRED_TOOLS),
+        "error_codes": list(ERROR_CODES),
+        "identity": {"format": RUNTIME_IDENTITY_FORMAT, "api_version": 1},
+        "execution": {
+            "format": "pok.execution-ref.v1",
+            "request_meta": "_meta.pok_execution",
+            "result_meta": "_meta.pok_execution",
+            "maximum_timeout_s": SUPERVISED_REQUEST_TIMEOUT_S,
+        },
+        "stored_results": {
+            "format": STORED_RESULT_NOTICE_FORMAT,
+            "reader": "get_tool_result",
+            "mode": "json",
+        },
         "descriptor_tool": "get_ui_bridge_contract",
         "transport": "mcp-stdio",
         "required_tools": list(REQUIRED_TOOLS),
-        "identity": dict(contract["identity"]),
+        "bridge_identity": dict(contract["identity"]),
     }
 
 

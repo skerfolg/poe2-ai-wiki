@@ -121,7 +121,7 @@ def test_stale_revision_is_a_stable_refusal_and_publishes_nothing(document, tmp_
     with pytest.raises(BridgeDomainError) as caught:
         edit_document(document, "sha256:" + "0" * 64, [change()], root=tmp_path)
     assert caught.value.code == "STALE_REVISION"
-    assert caught.value.payload()["error"]["retryable"] is True
+    assert caught.value.payload()["error"]["recoverable"] is True
     assert set((tmp_path / "artifacts/builds").iterdir()) == before
     assert raw(document, tmp_path) == XML.encode()
 
@@ -270,7 +270,10 @@ def test_mcp_inspection_to_explicit_edit_roundtrip(monkeypatch, document, tmp_pa
                 raise_on_error=False,
             )
             assert stale.is_error
+            assert stale.structured_content["error"]["format"] == "pok.ui-bridge.error.v1"
             assert stale.structured_content["error"]["code"] == "STALE_REVISION"
+            assert stale.structured_content["error"]["recoverable"] is True
+            assert stale.structured_content["error"]["execution_ref"] == stale.meta["pok_execution"]
             assert stale.meta["pok_execution"]["format"] == "pok.execution-ref.v1"
             missing = await client.call_tool(
                 "read_pob_document",
@@ -285,6 +288,11 @@ def test_mcp_inspection_to_explicit_edit_roundtrip(monkeypatch, document, tmp_pa
             )
             assert missing.is_error
             assert missing.structured_content["error"]["code"] == "NOT_FOUND"
+            assert missing.structured_content["error"]["recoverable"] is False
+            assert (
+                missing.structured_content["error"]["execution_ref"]
+                == missing.meta["pok_execution"]
+            )
 
     asyncio.run(exercise())
 

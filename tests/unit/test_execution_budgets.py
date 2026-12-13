@@ -16,6 +16,7 @@ from pok.mcp.tools import tree
     [
         ("compute_pob", 180),
         ("compute_pob_document", 180),
+        ("compute_pob_xml", 1800),
         ("optimize_tree", 300),
         ("optimize_items", 300),
         ("evaluate_bundles", 300),
@@ -41,7 +42,15 @@ def test_invalid_or_over_limit_search_budget_is_rejected(invalid):
         server._execution_budget("optimize_tree", {"timeout_s": invalid}, {})
 
 
-def test_actual_mcp_profile_accepts_search_1200_but_rejects_native_over_180(monkeypatch):
+def test_ui_compute_supervision_accepts_1800_without_extending_native_compute():
+    assert server._execution_budget("compute_pob_xml", {"timeout_s": 1800}, {}) == 1800
+    with pytest.raises(ValueError, match="at most 1800"):
+        server._execution_budget("compute_pob_xml", {"timeout_s": 1801}, {})
+
+
+def test_actual_mcp_profile_accepts_ui_1800_and_search_1200_but_rejects_native_over_180(
+    monkeypatch,
+):
     api = FastMCP("budget-profiles")
     manager = RequestManager()
     monkeypatch.setattr(server, "mcp", api)
@@ -57,11 +66,20 @@ def test_actual_mcp_profile_accepts_search_1200_but_rejects_native_over_180(monk
         calls.append("native")
         return {"value": 1}
 
+    def compute_pob_xml() -> dict:
+        calls.append("ui")
+        return {"value": 1}
+
     server.tool(optimize_rare)
     server.tool(compute_pob)
+    server.tool(compute_pob_xml)
 
     async def exercise():
         async with Client(api) as client:
+            ui = await client.call_tool(
+                "compute_pob_xml", {}, meta={"pok_execution": {"timeout_s": 1800}}
+            )
+            assert manager.status(ui.meta["pok_execution"])["timeout_s"] == 1800
             result = await client.call_tool(
                 "optimize_rare", {}, meta={"pok_execution": {"timeout_s": 1200}}
             )
@@ -70,6 +88,6 @@ def test_actual_mcp_profile_accepts_search_1200_but_rejects_native_over_180(monk
                 await client.call_tool(
                     "compute_pob", {}, meta={"pok_execution": {"timeout_s": 181}}
                 )
-            assert calls == ["search"]
+            assert calls == ["ui", "search"]
 
     asyncio.run(exercise())

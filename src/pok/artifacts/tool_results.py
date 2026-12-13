@@ -20,6 +20,7 @@ from typing import Any
 from pok.common.paths import artifacts_dir
 
 FORMAT = "pok.tool-result.v1"
+NOTICE_FORMAT = "pok.stored-tool-result.v1"
 PAGE_BYTES = 4096
 _OVERVIEW_FIELDS = 16
 _NOTICE_BYTES = PAGE_BYTES - 128
@@ -256,6 +257,7 @@ def notice(manifest: Mapping[str, Any], result: Any) -> dict[str, Any]:
         "fields_complete": False,
     }
     output: dict[str, Any] = {
+        "format": NOTICE_FORMAT,
         "stored_tool_result": True,
         "result_ref": {"$pok_result": result_id, "path": "/result"},
         "inputs_ref": {"$pok_result": result_id, "path": "/inputs"},
