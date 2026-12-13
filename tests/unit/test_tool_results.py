@@ -31,7 +31,9 @@ def test_store_binds_complete_result_inputs_and_source(tmp_path):
     assert manifest["inputs_sha256"] == results.digest(inputs)
     assert manifest["result_sha256"] == results.digest(original)
     assert manifest["source_sha256"] == results.digest(source)
-    assert len(results.encode(results.notice(manifest, original))) < 4096
+    notice = results.notice(manifest, original)
+    assert notice["format"] == "pok.stored-tool-result.v1"
+    assert len(results.encode(notice)) < 4096
 
 
 @pytest.mark.parametrize("file_name", ["payload.json", "manifest.json"])

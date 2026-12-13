@@ -59,11 +59,27 @@ def test_optional_server_info_skips_diagnostics_through_the_actual_mcp_wrapper(m
     async def exercise():
         async with Client(server.mcp) as client:
             result = await client.call_tool("server_info", {"include_kb_diagnostics": False})
-            assert result.data["kb_diagnostics"] is None
-            assert result.data["kb_skipped_copies"] is None
-            assert result.data["kb_diagnostics_included"] is False
-            assert result.data["pob_runtime_declaration"] == {"status": "declared"}
-            assert "include_kb_diagnostics" in result.data["tools"]["server_info"]
+            data = result.data
+            if data.get("stored_tool_result") is True:
+                chunks, offset = [], 0
+                result_id = data["result_ref"]["$pok_result"]
+                while True:
+                    page = (
+                        await client.call_tool(
+                            "get_tool_result",
+                            {"result_id": result_id, "mode": "json", "offset": offset},
+                        )
+                    ).data
+                    chunks.append(page["chunk"])
+                    if page["next_offset"] is None:
+                        data = json.loads("".join(chunks))
+                        break
+                    offset = page["next_offset"]
+            assert data["kb_diagnostics"] is None
+            assert data["kb_skipped_copies"] is None
+            assert data["kb_diagnostics_included"] is False
+            assert data["pob_runtime_declaration"] == {"status": "declared"}
+            assert "include_kb_diagnostics" in data["tools"]["server_info"]
 
     asyncio.run(exercise())
 
