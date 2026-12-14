@@ -14,13 +14,13 @@ import subprocess
 from contextlib import suppress
 from threading import RLock
 from time import monotonic, sleep
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 from pok.common.execution import checkpoint
 
 
 class _Limits(ctypes.Structure):
-    _fields_ = [
+    _fields_: ClassVar[list[tuple[str, Any]]] = [
         ("process_time", ctypes.c_int64),
         ("job_time", ctypes.c_int64),
         ("flags", ctypes.c_uint32),
@@ -34,7 +34,7 @@ class _Limits(ctypes.Structure):
 
 
 class _IO(ctypes.Structure):
-    _fields_ = [
+    _fields_: ClassVar[list[tuple[str, Any]]] = [
         (name, ctypes.c_uint64)
         for name in (
             "read_ops",
@@ -48,7 +48,7 @@ class _IO(ctypes.Structure):
 
 
 class _ExtendedLimits(ctypes.Structure):
-    _fields_ = [
+    _fields_: ClassVar[list[tuple[str, Any]]] = [
         ("basic", _Limits),
         ("io", _IO),
         ("process_memory", ctypes.c_size_t),
@@ -79,7 +79,7 @@ class _Accounting(ctypes.Structure):
 
 
 class _ThreadEntry(ctypes.Structure):
-    _fields_ = [
+    _fields_: ClassVar[list[tuple[str, Any]]] = [
         ("size", ctypes.c_uint32),
         ("usage", ctypes.c_uint32),
         ("thread_id", ctypes.c_uint32),

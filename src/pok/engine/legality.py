@@ -2,7 +2,7 @@
 
 결정적 대조만 한다(AD-3): 아이템 텍스트의 모드 줄 하나하나를 KB Modifier와
 매칭해 ① 존재 ② 수치가 티어 범위 안 ③ ilvl 충족 ④ 베이스에 스폰 가능
-⑤ 접사 수(희귀 ≤3/≤3, 마법 ≤1/≤1) ⑥ 같은 group 중복 금지를 검사한다.
+⑤ 접사 수(희귀 ≤3/≤3, 마법 ≤1/≤1; 주얼 기본 2/2) ⑥ 같은 group 중복 금지를 검사한다.
 
 매칭 키 = 숫자·범위를 `#`로 치환한 정규화 텍스트 (KB texts와 동일 규칙).
 스폰 판정: 베이스 spawn_tags 중 weight>0가 있으면 통과. weight가 전부 0이어도
@@ -14,8 +14,9 @@ applicable_pages·scope)로 함께 판정한다. poe2db:normal은 일반 모드 
 크래프팅) 표지이므로 비크래프팅 경로로 치지 않는다.
 
 접사 한도는 판 규칙(knowledge/crafting-rules/board-rules.json)에서 읽는다 —
-장비 rare 3/3·magic 1/1, 주얼 rare 2/2 + 0.5 시즌 season_override(총 5모드,
-3접미/2접두 또는 2접미/3접두). 하드코딩 금지(정본이 진실).
+장비 rare 3/3·magic 1/1, 주얼 rare 기본 2/2. 1.0에서 다섯 번째 주얼 접사는
+실제 `+1 Prefix/Suffix Modifier allowed` 공급 모드가 매칭될 때만 열린다.
+하드코딩 금지(정본이 진실).
 """
 
 from __future__ import annotations
@@ -178,7 +179,7 @@ _CUSTOM_PREFIX = re.compile(r"^\s*\{custom\}", re.I)
 # 시도가 전부 실격 판정을 받아 **접사를 하나도 못 골랐다**.
 _MOD_DECORATION = re.compile(
     r"^\s*(?:\{(?:range|corruptedRange|variant|tags):[^}]*\}|"
-    r"\{(?:enchant|fractured|desecrated|mutated|crafted|unscalable)\})+",
+    r"\{(?:enchant|fractured|desecrated|mutated|crafted|unscalable|prefix|suffix)\})+",
     re.I,
 )
 
@@ -973,6 +974,12 @@ class ItemLegalityChecker:
             caps = {kind: cap + rune_caps.get(kind, 0) for kind, cap in caps.items()}
             total_cap += sum(rune_caps.values())
             cap_label += " + 검증된 룬 공급"
+        modifier_caps = self._matched_affix_limit_changes(matched)
+        if modifier_caps:
+            for kind, amount in modifier_caps.items():
+                caps[kind] = max(0, caps[kind] + amount)
+            total_cap = max(0, min(total_cap + sum(modifier_caps.values()), sum(caps.values())))
+            cap_label += " + 매칭된 한도 공급 모드"
         counts = {"prefix": 0, "suffix": 0}
         groups: dict[str, str] = {}
         for rec in matched.values():
@@ -1166,6 +1173,24 @@ class ItemLegalityChecker:
             if 0 < amount <= math.floor(supplied.get(kind, 0) * (1 + rune_effect / 100))
         }
 
+    @staticmethod
+    def _matched_affix_limit_changes(matched: Mapping[str, Mapping[str, Any]]) -> dict[str, int]:
+        """Apply capacity only from a canonical modifier that actually matched the item.
+
+        The 0.5 global jewel override cannot survive into 1.0: the official patch
+        notes retain capacity as explicit Liquid-granted fractured modifiers, and
+        PoB 0.25.0 applies their own lines side-by-side.  Arbitrary custom text is
+        therefore insufficient; the supplier record must be in ``matched``.
+        """
+        changes: dict[str, int] = {}
+        for rec in matched.values():
+            for line in rec.get("data", {}).get("texts") or []:
+                match = _BASE_AFFIX_LIMIT.fullmatch(str(line))
+                if match:
+                    kind = match[2].lower()
+                    changes[kind] = changes.get(kind, 0) + int(match[1])
+        return {kind: amount for kind, amount in changes.items() if amount}
+
     def _additional_special_limits(
         self, item_text: str, mod_lines: list[str], sockets: int, rune_effect: float
     ) -> dict[str, int]:
@@ -1244,8 +1269,7 @@ class ItemLegalityChecker:
         """판 규칙의 접사 한도 → ({prefix, suffix} 한도, 총한도, 라벨).
 
         베이스 category 섹션(예: jewel rare 2/2)이 있으면 그것을, 없으면
-        equipment를 쓴다. season_override(0.5 주얼: 총 5모드 — 3접미/2접두 또는
-        2접미/3접두)는 "한쪽 +1·총합 +1"로 해석한다 — 3/3(총 6)은 불허.
+        equipment를 쓴다. 개별 공급 모드의 증가는 아이템 매칭 후 별도로 적용한다.
         """
         section = self._affix_caps.get(category or "", {})
         raw = section.get(rarity) if isinstance(section, dict) else None
@@ -1258,10 +1282,6 @@ class ItemLegalityChecker:
             raw = self._FALLBACK_CAPS.get(rarity, self._FALLBACK_CAPS["rare"])
         caps = {"prefix": int(raw["prefixes"]), "suffix": int(raw["suffixes"])}
         total = caps["prefix"] + caps["suffix"]
-        if section.get("season_override"):
-            caps = {k: v + 1 for k, v in caps.items()}
-            total += 1
-            label += " (season_override)"
         return caps, total, label
 
     def _check_unique(self, item_text: str) -> LegalityReport:

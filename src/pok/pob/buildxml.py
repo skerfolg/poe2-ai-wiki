@@ -31,12 +31,14 @@ from typing import Any
 from xml.sax.saxutils import escape, quoteattr
 
 TARGET_VERSION = "0_1"  # 빌드 포맷 버전 (게임 버전 아님!)
-TREE_VERSION = "0_5"
+TREE_VERSION = "1_0"
 
-# PoB latestTree.classIntegerIdMap 실측 (0.5 트리) — 항등이지만 이름 매핑이 목적
+# PoB latestTree.classIntegerIdMap 실측 (1.0 트리) — 항등이지만 이름 매핑이 목적
 CLASS_INTERNAL_ID = {
     "Witch": 1,
     "Ranger": 2,
+    "Duelist": 3,
+    "Shadow": 4,
     "Warrior": 6,
     "Sorceress": 7,
     "Huntress": 8,
@@ -45,17 +47,19 @@ CLASS_INTERNAL_ID = {
     "Druid": 11,
 }
 
-# 구형식 `classId` — `classInternalId`와 **다른 수다**(Witch는 테이블 6, integerId 1).
-# 출처: 고정 PoB `src/TreeData/0_5/tree.lua`의 `classes` 테이블 키.
+# 구형식 `classId` — `classInternalId`와 다를 수 있다(Warrior는 5 vs 6).
+# 출처: 고정 PoB `src/TreeData/1_0/tree.lua`의 `classes` 테이블 키.
 CLASS_LEGACY_ID = {
-    "Ranger": 1,
-    "Huntress": 2,
-    "Warrior": 3,
-    "Mercenary": 4,
-    "Druid": 5,
-    "Witch": 6,
-    "Sorceress": 7,
-    "Monk": 8,
+    "Witch": 1,
+    "Ranger": 2,
+    "Duelist": 3,
+    "Shadow": 4,
+    "Warrior": 5,
+    "Sorceress": 6,
+    "Huntress": 7,
+    "Mercenary": 8,
+    "Monk": 9,
+    "Druid": 10,
 }
 
 # internalId → (구형식 ascendClassId, 표시명). 같은 출처의 `ascendancies` 테이블 키.
@@ -64,6 +68,10 @@ CLASS_LEGACY_ID = {
 ASCENDANCY_ID = {
     "Ranger1": (1, "Deadeye"),
     "Ranger3": (2, "Pathfinder"),
+    "Duelist1": (1, "Master at Arms"),
+    "Duelist2": (2, "Knight"),
+    "Shadow1": (1, "Assassin"),
+    "Shadow2": (2, "Infiltrator"),
     "Huntress1": (1, "Amazon"),
     "Huntress2": (2, "Spirit Walker"),
     "Huntress3": (3, "Ritualist"),

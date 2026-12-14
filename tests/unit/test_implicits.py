@@ -84,12 +84,12 @@ def test_the_users_path_is_actually_enumerable() -> None:
     quality = [o for o in options if "maximumquality" in o.label]
     assert quality
 
-    # ⚠ 전부 못 재는 게 아니다 — 표기에 따라 갈린다(실측 2026-08-09):
-    #     `+20% to Maximum Quality`  (Additional1·2)  PoB **못 읽음**
-    #     `Maximum Quality is 40%`   (Override1)      PoB **읽음**
-    # 그래서 "이 축은 측정 불가"라고 뭉뚱그리면 틀린다. 읽히는 표기가 곧 대리 측정의
-    # 후보다 — `ItemSpec.substitutes`에 넣을 등가 문구를 여기서 고를 수 있다.
+    # PoB 0.25.0은 Additional·Override 표기를 둘 다 읽는다. 예전 핀의
+    # `Additional`→미모델 플래그를 남겨 두면 측정 가능한 후보를 조용히 버린다.
     blind = [o for o in quality if not o.pob_measurable]
-    assert blind, "Additional 계열은 못 읽는다 — 그 델타 0은 '값어치 없음'이 아니다"
+    assert blind == []
+    assert {o.source for o in quality} == {"modifier"}
+    base = next(o for o in options if o.label == "Breach Ring")
+    assert base.pob_measurable and base.lines == ("+20% to Maximum Quality",)
     assert any(o.pob_measurable for o in quality), "Override 표기는 읽힌다"
     assert "측정 안 됨" in unmeasurable_note(options)

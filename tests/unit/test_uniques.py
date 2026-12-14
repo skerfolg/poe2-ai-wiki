@@ -105,6 +105,80 @@ def test_page_parse_requires_and_groups() -> None:
     assert items[2].class_group == "cultivated", "재배판은 별도 분류"
 
 
+def test_page_parse_accepts_1_0_korean_group_names() -> None:
+    from pok.kb.ingest.uniques_page import parse_page
+
+    html = """
+    <div class="card"><h5 class="card-header">무기 고유 /1</h5><div class="row">
+      <div><a class="UniqueItem" href="/kr/Winters_Bite"><span>겨울의 추위</span></a>
+      <span>유리 단도</span><span>냉기 피해 추가</span></div>
+    </div></div>
+    """
+    items = parse_page(html, kr=True)
+    assert [(item.name, item.class_group, item.slug) for item in items] == [
+        ("겨울의 추위", "weapon", "Winters_Bite")
+    ]
+
+
+def test_page_parse_preserves_modifier_element_boundaries() -> None:
+    from pok.kb.ingest.uniques_page import parse_page
+
+    html = """
+    <div class="card"><h5 class="card-header">Weapon Unique /1</h5><div class="row">
+      <div><a class="UniqueItem" href="/us/Riptide"><span>Riptide</span></a>
+      <span>Prime Spear</span>
+      <div class="implicitMod">Grants Skill: <span>Level 15</span> Spear Throw</div>
+      <div class="explicitMod">Adds <span class="mod-value">(118—138)</span> to
+      <span>(212—242)</span> Cold Damage</div></div>
+    </div></div>
+    """
+    item = parse_page(html)[0]
+    assert item.implicits == ["Grants Skill: Level 15 Spear Throw"]
+    assert item.explicits == ["Adds (118-138) to (212-242) Cold Damage"]
+
+
+def test_unique_detail_fetch_uses_listing_slug_and_is_idempotent(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import httpx
+
+    from pok.kb.ingest import uniques_page
+
+    raw, pob_dir = tmp_path / "raw", tmp_path / "pob"
+    (raw / "uniques").mkdir(parents=True)
+    pob_dir.mkdir()
+    listing = """
+    <div class="card"><h5 class="card-header">Weapon Unique /2</h5><div class="row">
+      <div><a class="UniqueItem" href="/us/Winters_Bite"><span>Winter's Bite</span></a>
+      <span>Glass Dagger</span><span>Cold Damage</span></div>
+      <div><a class="UniqueItem" href="/us/Known"><span>Known</span></a>
+      <span>Glass Dagger</span><span>Cold Damage</span></div>
+    </div></div>
+    """
+    (raw / "uniques" / "us.html").write_text(listing, encoding="utf-8")
+    (pob_dir / "dagger.lua").write_text(
+        "[[\nKnown\nGlass Dagger\n+1 to Level\n]]", encoding="utf-8"
+    )
+    requested: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requested.append(str(request.url))
+        return httpx.Response(200, content=b"detail")
+
+    monkeypatch.setattr(uniques_page.time, "sleep", lambda _seconds: None)
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        first = uniques_page.fetch_detail_pages(raw, pob_dir, client=client)
+        second = uniques_page.fetch_detail_pages(raw, pob_dir, client=client)
+
+    assert first == {"targets": 1, "fetched": 2, "skipped": 0}
+    assert second == {"targets": 1, "fetched": 0, "skipped": 2}
+    assert requested == [
+        "https://poe2db.tw/us/Winters_Bite",
+        "https://poe2db.tw/kr/Winters_Bite",
+    ]
+    assert (raw / "uniques" / "detail" / "us_Winter's_Bite.html").read_bytes() == b"detail"
+
+
 # 재배 카드가 base_type 자리에 모드 조각을 담은 형태 (0.5.4b 실측 47건의 최소 재현)
 BROKEN_CULTIVATED_HTML = """
 <html><body>
@@ -380,4 +454,47 @@ def test_merge_rerun_keeps_human_verdict(tmp_path: Path) -> None:
 
     second = merge(out, knowledge, "t")
     assert second["human_verdicts_kept"] == 1
+    assert second["deletion_candidates"] == []
     assert shard.read_text(encoding="utf-8") == judged, "재실행이 판정을 덮지 않는다"
+
+
+def test_merge_preserves_ids_absent_from_snapshot_until_ruled(tmp_path: Path) -> None:
+    """현 스냅샷 미등재만으로 삭제하지 않고 사람 판정 후보로 보존한다."""
+    import json
+    import shutil
+
+    from pok.common.paths import project_root
+    from pok.kb.ingest.uniques_page import merge
+
+    out = tmp_path / "out"
+    out.mkdir()
+    item = {
+        "name_en": "Grand Spectrum",
+        "name_ko": "장대한 파장",
+        "base_type": "Ruby",
+        "base_type_ko": "루비",
+        "class_group": "other",
+        "category": "jewel",
+        "requires": "Level 20",
+        "implicits": [],
+        "explicits": ["2% increased Maximum Life per socketed Grand Spectrum"],
+        "explicits_ko": [],
+        "in_pob": True,
+        "pob_ref": "Data/Uniques/jewel.lua",
+    }
+    (out / "uniques.json").write_text(json.dumps([item]), encoding="utf-8")
+    root = tmp_path / "repo"
+    knowledge = root / "knowledge"
+    root.mkdir()
+    (root / "pyproject.toml").write_text("", encoding="utf-8")
+    shutil.copytree(project_root() / "knowledge" / "schema", knowledge / "schema")
+    (knowledge / "game-data").mkdir()
+
+    merge(out, knowledge, "t")
+    item["name_en"] = "Replacement Spectrum"
+    (out / "uniques.json").write_text(json.dumps([item]), encoding="utf-8")
+    report = merge(out, knowledge, "t")
+
+    assert report["deletion_candidates"] == ["item.grand-spectrum"]
+    assert report["written"] == 1 and report["kb_total"] == 2
+    assert report["preserved_deletion_candidates"] == 1

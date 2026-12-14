@@ -271,9 +271,20 @@ def test_worker_exports_native_catalog_and_renders_catalog_ids_without_kb(tmp_pa
         assert "kbManifestSha256" not in catalog["source"]
         assert len(catalog["entries"]) > 10000
         assert not [row for row in catalog["diagnostics"] if row.get("severity") == "error"]
+        iron_ring = next(
+            row
+            for row in catalog["entries"]
+            if row["type"] == "base" and row["name"] == "Iron Ring"
+        )
+        assert iron_ring["id"] == "Metadata/Items/Rings/FourRing1"
         requests = [
-            {"kind": "base", "id": "Iron Ring"},
-            {"kind": "rare", "id": "Iron Ring", "mods": ["Strength1"], "rolls": {"Strength1": 0.5}},
+            {"kind": "base", "id": iron_ring["id"]},
+            {
+                "kind": "rare",
+                "id": iron_ring["id"],
+                "mods": ["Strength1"],
+                "rolls": {"Strength1": 0.5},
+            },
             {"kind": "unique", "id": "unique:Dream Fragments:Sapphire Ring", "variants": ["1"]},
         ]
         rendered = []

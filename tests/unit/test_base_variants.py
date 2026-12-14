@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from pok.kb.ingest.base_variants import scan_variants, variant_patch
@@ -21,6 +23,26 @@ def test_only_multi_variant_bases_get_the_field() -> None:
     assert variant_patch("X", {"X": ["a"]}) == {}
     assert variant_patch("X", {}) == {}
     assert variant_patch("X", {"X": ["a", "b"]}) == {"implicit_variants": ["a", "b"]}
+
+
+def test_1_0_metadata_keys_group_by_explicit_name(tmp_path: Path) -> None:
+    """PoB 0.25.0은 key가 표시명이 아니라 metadata path여도 동명 변종을 묶는다."""
+    text = """
+return function(itemBases)
+itemBases["Metadata/One"] = {
+  name = "Shared",
+  implicit = "First",
+}
+itemBases["Metadata/Two"] = {
+  name = "Shared",
+  implicit = "Second",
+}
+end
+"""
+    bases = tmp_path / "external" / "pob" / "9a094f8" / "src" / "Data" / "Bases"
+    bases.mkdir(parents=True)
+    (bases / "test.lua").write_text(text, encoding="utf-8")
+    assert scan_variants(tmp_path) == {"Shared": ["First", "Second"]}
 
 
 @needs_pob

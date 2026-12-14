@@ -32,7 +32,7 @@ local xml = [[<?xml version="1.0" encoding="UTF-8"?>
     </SkillSet>
   </Skills>
   <Tree activeSpec="1">
-    <Spec title="Default" treeVersion="0_5" classInternalId="7" ascendancyInternalId="Sorceress1" nodes="4739,22419"/>
+    <Spec title="Default" treeVersion="1_0" classInternalId="7" ascendancyInternalId="Sorceress1" nodes="4739,22419"/>
   </Tree>
   <Items/>
   <Config/>

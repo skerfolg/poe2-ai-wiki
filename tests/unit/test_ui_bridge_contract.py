@@ -30,7 +30,14 @@ def _descriptor(pob_commit: str = "a" * 40) -> dict:
                 "sourceCommit": "b" * 40,
                 "sourceDigest": "c" * 64,
             },
-            "pob": {"commit": pob_commit, "sourceDigest": "d" * 64},
+            "pob": {
+                "commit": pob_commit,
+                "sourceDigest": "d" * 64,
+                "runtimeTransform": "simplegraphic-to-luajit-v1",
+                "runtimeSourceSha256": "1" * 64,
+                "runtimeDerivedSha256": "2" * 64,
+                "runtimeDerivedIdentity": "3" * 64,
+            },
             "kb": {
                 "manifestSha256": "e" * 64,
                 "contentSha256": "f" * 64,
@@ -213,7 +220,7 @@ def test_render_item_matches_ui_request_and_always_closes_native_context(monkeyp
 
     calculator = Calculator()
     catalog = {
-        "entries": [{"type": "base", "id": "Iron Ring", "raw": {}}],
+        "entries": [{"type": "base", "id": "Iron Ring", "name": "Iron Ring", "raw": {}}],
     }
     identity = {"pob_commit": "a" * 40, "sha256": "b" * 64}
     monkeypatch.setattr(ui_bridge, "_native_item_context", lambda: (calculator, catalog, identity))

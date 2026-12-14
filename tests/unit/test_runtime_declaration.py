@@ -28,7 +28,9 @@ def test_declaration_does_not_boot_or_require_an_oracle(tmp_path, monkeypatch):
         "claim": "configured_pin_not_observed_execution",
         "status": "declared",
         "pob_commit": "f" * 40,
+        "runtime_transform": "simplegraphic-to-luajit-v1",
         "snapshot_available": False,
+        "derived_runtime_available": False,
     }
 
 

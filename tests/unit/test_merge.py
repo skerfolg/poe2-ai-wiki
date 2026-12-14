@@ -193,6 +193,7 @@ def test_granted_skills_are_told_apart_from_gems() -> None:
     from pok.kb.ingest.merge import skill_source
 
     assert skill_source(["Uncut Skill Gem"]) == {"source": "gem"}
+    assert skill_source(["Uncut Skill Gem (Level 1)"]) == {"source": "gem"}
     granted = skill_source(["Shrine Sceptre"], {"shrine sceptre": "item.shrine-sceptre"})
     assert granted["source"] == "item-granted"
     assert granted["granted_by_ids"] == ["item.shrine-sceptre"]

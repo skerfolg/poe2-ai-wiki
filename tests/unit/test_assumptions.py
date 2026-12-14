@@ -300,6 +300,16 @@ def test_아이템이_부여한_스킬이_공급원이다() -> None:
     assert {v.var: v for v in audit_config(bare)}["multiplierRage"].status == "ungrounded"
 
 
+def test_1_0_player_flag_is_a_config_relevance_condition() -> None:
+    """PoB 0.25.0의 `ifPlayerFlag` 분리 뒤에도 Rage 관련성을 잃지 않는다."""
+    from pok.pob.catalog import config_options
+
+    rage = next(option for option in config_options() if option.var == "multiplierRage")
+    assert rage.conditions == ("Condition:CanGainRage",)
+    assert rage.condition_kinds == ("ifPlayerFlag",)
+    assert rage.keywords == ("Rage",)
+
+
 def test_부여_스킬_이름을_표기_변형에서_뽑는다() -> None:
     """PoB 텍스트(`Level 20`)·KB 표기(`Level (1-20)`)·레벨 없음·변형 표식 전부."""
     lines = [

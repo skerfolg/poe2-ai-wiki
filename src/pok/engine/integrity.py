@@ -292,7 +292,7 @@ def granted_reservation_diagnostics(
         return {}
     out: dict[str, Any] = {"granted_skill_instances": grants}
     remaining = stats.get("SpiritUnreserved")
-    if isinstance(remaining, (int, float)) and remaining < 0:
+    if isinstance(remaining, int | float) and remaining < 0:
         out["known_pob_limitations"] = [
             {
                 "code": "AMULET_GRANTED_SKILL_RESERVATION_ACCOUNTING",

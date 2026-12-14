@@ -17,7 +17,7 @@
       "chaos"
     ],
     "cost_resource": "mana",
-    "description": "Afflict a single enemy with a Debuff that deals Chaos damage over time. If the enemy dies while affected by Contagion, it spreads itself, Curses, and other Chaos damage over time Debuffs on the target to nearby enemies. This refreshes their durations. Reanimating or detonating a corpse affected by Contagion will cause the Minion or explosion to spread Contagion on hit.",
+    "description": "Afflict a single enemy with a Debuff that deals Chaos damage over time. If the enemy dies while affected by Contagion, it spreads itself, Curses, and other Chaos damage over time Debuffs on the target to nearby enemies. Each PoisonSpread this way is spread to one target in range, other spread [Debuffs] are spread to all targets. Reanimating or detonating a corpse affected by Contagion will cause the Minion or explosion to spread Contagion on hit.",
     "tier": 1,
     "cost": [
       {
@@ -31,6 +31,7 @@
     "cast_time_s": 1.0,
     "stats": [
       "Deals (2 — 93.9) Chaos damage per second",
+      "Inflicts (1 — 47) Decay per second",
       "Modifiers to Spell Damage apply to Debuff 's Damage over Time",
       "Debuff deals 100% more Damage for each",
       "time it has spread, up to 300%",
@@ -39,12 +40,13 @@
     ],
     "quality_stats": [
       "Contagion targets (0 — 2) additional Enemies when Cast",
-      "(0 — 50)% more Area of Effect"
+      "(0 — 20)% more Area of Effect"
     ],
     "cooldown_s": 0.0,
     "source": "gem",
     "engine_stats": [
       "can perform skill while moving [1]",
+      "inflict decay as dot child buff [1]",
       "movement speed +% final while performing action [-70]",
       "movement speed acceleration +% per second while performing action [160]",
       "movement speed while performing action locked duration% [50]",
@@ -76,32 +78,29 @@
           ]
         }
       ]
-    }
+    },
+    "granted_by": [
+      "Uncut Skill Gem (Level 1)"
+    ]
   },
   "verification": "GAME_DATA",
   "sources": [
     {
       "src": "poe2db",
       "ref": "https://poe2db.tw/us/Contagion",
-      "patch": "0.5.4b"
+      "patch": "1.0.0"
     },
     {
       "src": "pob",
       "ref": "Metadata/Items/Gems/SkillGemContagion",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
-    },
-    {
-      "src": "pob",
-      "ref": "Data/Skills (skillTypes·statSets·require/exclude·fromItem)",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
+      "patch": "1.0.0",
+      "pob": "9a094f80853e72e5ca4a71530363dd5ea478dcb0"
     },
     {
       "src": "pob",
       "ref": "Data/Skills (skillTypes·statSets·require/exclude·fromItem·weaponTypes)",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
+      "patch": "1.0.0",
+      "pob": "9a094f80853e72e5ca4a71530363dd5ea478dcb0"
     }
   ],
   "relations": [

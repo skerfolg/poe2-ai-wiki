@@ -94,7 +94,7 @@ def _is_on(value: Any) -> bool:
     """이 값이 「켜 둔 조건」인가. bool을 int로 먼저 걸러야 False가 0으로 새지 않는다."""
     if isinstance(value, bool):
         return value
-    return isinstance(value, (int, float)) and value > 0
+    return isinstance(value, int | float) and value > 0
 
 
 def truthy_conditions(configured: Mapping[str, Any]) -> dict[str, Any]:

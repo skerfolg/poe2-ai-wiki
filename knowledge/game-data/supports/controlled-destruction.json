@@ -9,14 +9,14 @@
     "spell"
   ],
   "data": {
-    "description": "Supports Spells that Hit enemies, boosting their damage but preventing them from dealing Critical Hits.",
+    "description": "Supports Spells that Hit, boosting their damage but preventing them from dealing Critical Hits.",
     "tier": 1,
     "color": "blue",
     "color_requirements": [
       "reqInt"
     ],
     "stats": [
-      "Supported Spells deal 25% more Hit Damage",
+      "Supported Spells deal 30% more Hit Damage",
       "Supported Skills cannot deal Critical Hits"
     ],
     "pob": {
@@ -42,25 +42,19 @@
     {
       "src": "poe2db",
       "ref": "https://poe2db.tw/us/Controlled_Destruction",
-      "patch": "0.5.4b"
+      "patch": "1.0.0"
     },
     {
       "src": "pob",
       "ref": "Metadata/Items/Gems/SkillGemControlledDestructionSupport",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
-    },
-    {
-      "src": "pob",
-      "ref": "Data/Skills (skillTypes·statSets·require/exclude·fromItem)",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
+      "patch": "1.0.0",
+      "pob": "9a094f80853e72e5ca4a71530363dd5ea478dcb0"
     },
     {
       "src": "pob",
       "ref": "Data/Skills (skillTypes·statSets·require/exclude·fromItem·weaponTypes)",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
+      "patch": "1.0.0",
+      "pob": "9a094f80853e72e5ca4a71530363dd5ea478dcb0"
     }
   ]
 }

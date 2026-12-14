@@ -123,7 +123,9 @@ def test_pok_ui_convenience_tools_use_exact_xml_and_native_item_services(tmp_pat
     assert computed["source_xml_ref"] == computed["diagnostics"]["source_xml_ref"]
     assert computed["pob_commit"] == resolve_snapshot().commit
 
-    rendered = render_item({"kind": "base", "id": "Iron Ring"})
+    # PoB 0.25.0 keys base entries by metadata path; the display name remains
+    # part of the rendered item text but is no longer the catalog identity.
+    rendered = render_item({"kind": "base", "id": "Metadata/Items/Rings/FourRing1"})
     assert rendered["ok"] is True, rendered
     assert rendered["text"].startswith("Rarity: NORMAL\n")
     assert "Iron Ring" in rendered["text"]

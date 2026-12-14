@@ -36,13 +36,12 @@
       "(100 — 157)% more Freeze Buildup",
       "Knocks Back Enemies",
       "Nova radius is 3.2 metres",
-      "Deals (15 — 448) to (22 — 672) Cold Damage",
       "Explosion and Chilled Ground radius are 4.8 metres",
       "Chilled Ground duration is 8 seconds"
     ],
     "quality_stats": [
       "(0 — 20)% more Damage with Hits against Enemies that are Chilled",
-      "(0 — 40)% chance to not remove an Infusion but still count as consuming them"
+      "(0 — 20)% chance to not remove an Infusion but still count as consuming them"
     ],
     "cooldown_s": 0.0,
     "source": "gem",
@@ -58,6 +57,7 @@
       "movement speed +% final while performing action [-70]",
       "movement speed acceleration +% per second while performing action [160]",
       "movement speed while performing action locked duration% [50]",
+      "active skill base area of effect radius [32]",
       "base skill show average damage instead of dps [1]",
       "display statset hide usage stats [1]"
     ],
@@ -91,32 +91,29 @@
           ]
         }
       ]
-    }
+    },
+    "granted_by": [
+      "Uncut Skill Gem (Level 1)"
+    ]
   },
   "verification": "GAME_DATA",
   "sources": [
     {
       "src": "poe2db",
       "ref": "https://poe2db.tw/us/Ice_Nova",
-      "patch": "0.5.4b"
+      "patch": "1.0.0"
     },
     {
       "src": "pob",
       "ref": "Metadata/Items/Gems/SkillGemIceNova",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
-    },
-    {
-      "src": "pob",
-      "ref": "Data/Skills (skillTypes·statSets·require/exclude·fromItem)",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
+      "patch": "1.0.0",
+      "pob": "9a094f80853e72e5ca4a71530363dd5ea478dcb0"
     },
     {
       "src": "pob",
       "ref": "Data/Skills (skillTypes·statSets·require/exclude·fromItem·weaponTypes)",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
+      "patch": "1.0.0",
+      "pob": "9a094f80853e72e5ca4a71530363dd5ea478dcb0"
     }
   ],
   "relations": [

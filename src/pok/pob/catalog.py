@@ -45,7 +45,26 @@ _NAME_SPEC = re.compile(r'name\s*=\s*"([^"]+)"')
 # 닫으려 하면 중첩 `{}`(apply 함수 본문)에서 어긋나 절반을 놓친다 — 실측 2026-08-05:
 # 1023개 중 542개만 잡혔다.
 _CONFIG_START = re.compile(r'\{\s*var\s*=\s*"(\w+)"')
-_COND_KEYS = ("ifFlag", "ifMod", "ifCond", "ifEnemyCond", "ifSkill", "ifSkillList", "ifMult")
+_COND_KEYS = (
+    "ifFlag",
+    "ifPlayerFlag",  # PoB 0.25.0 split player/minion/skill flag scopes
+    "ifMinionFlag",
+    "ifSkillFlag",
+    "ifMod",
+    "ifCond",
+    "ifEnemyCond",
+    "ifMinionCond",
+    "ifSkill",
+    "ifSkillList",
+    "ifSkillData",
+    "ifSkillType",
+    "ifGemFamily",
+    "ifMult",
+    "ifEnemyMult",
+    "ifOption",
+    "ifStat",
+    "ifTagType",
+)
 _LABEL = re.compile(r'label\s*=\s*"([^"]*)"')
 _TOOLTIP = re.compile(r'tooltip\s*=\s*"([^"]*)"')
 

@@ -21,7 +21,9 @@ manifest는 상수를 고친 뒤 재생성해야 갱신된다(`python -m pok.kb.
 
 from __future__ import annotations
 
+import ast
 import re
+from pathlib import Path
 
 from pok.common.paths import project_root
 from pok.kb.ingest import ailments, merge
@@ -30,6 +32,29 @@ from pok.pob import catalog
 from pok.pob.versions import pinned_commit
 
 _WORKFLOWS = (".github/workflows/ci.yml", ".github/workflows/pob-smoke.yml")
+
+
+def _runtime_string_literals(path: Path) -> list[str]:
+    """Return executable string literals, excluding historical docstrings/comments."""
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    docstrings: set[int] = set()
+    for node in ast.walk(tree):
+        body = getattr(node, "body", None)
+        if (
+            isinstance(body, list)
+            and body
+            and isinstance(body[0], ast.Expr)
+            and isinstance(body[0].value, ast.Constant)
+            and isinstance(body[0].value.value, str)
+        ):
+            docstrings.add(id(body[0].value))
+    return [
+        node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and id(node) not in docstrings
+    ]
 
 
 def test_런타임이_읽는_manifest가_상수와_같다() -> None:
@@ -70,9 +95,10 @@ def test_옛_커밋이_소스에_남아_있지_않다() -> None:
     short = pob_short()
     stray: list[str] = []
     for path in sorted((root / "src").rglob("*.py")):
-        for found in re.findall(r"external/pob/([0-9a-f]{7,40})", path.read_text(encoding="utf-8")):
-            if not POB_COMMIT.startswith(found):
-                stray.append(f"{path.relative_to(root)}: {found}")
+        for literal in _runtime_string_literals(path):
+            for found in re.findall(r"external/pob/([0-9a-f]{7,40})", literal):
+                if not POB_COMMIT.startswith(found):
+                    stray.append(f"{path.relative_to(root)}: {found}")
     for rel in _WORKFLOWS:
         text = (root / rel).read_text(encoding="utf-8")
         for found in re.findall(r"external/pob/([0-9a-f]{7,40})", text):

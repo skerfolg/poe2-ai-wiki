@@ -118,6 +118,24 @@ def test_parse_mod_dead_weights_have_no_acquisition() -> None:
     assert m["acquisition"] == [], "스폰 불가·에센스 아님 → 획득 경로 없음"
 
 
+def test_unrouted_corruption_upgrade_keeps_acquisition_warning() -> None:
+    """PoB-only corruption upgrades must not look normally obtainable after a refresh."""
+    raw = {
+        "1": "Gain (20-35)% of Damage as Extra Chaos Damage",
+        "group": "DamageGainedAsChaos",
+        "level": 1,
+        "type": "Prefix",
+        "weightKey": ["default"],
+        "weightVal": [0],
+    }
+    parsed = parse_mod("CorruptionUpgradeOneHandDamageGainedAsChaos", raw, "item-exclusive", {})
+    parsed["origins"] = [parsed.pop("origin")]
+    record = mod_to_record(parsed, "1.0.0", "deadbeef")
+
+    assert "조달 경로 미확인" in record["data"]["acquisition_note"]
+    assert "mechanic.corruption-upgrade" in record["data"]["acquisition_note"]
+
+
 def test_parse_mod_essence_route() -> None:
     """에센스는 모드가 아니라 '모드 키 → 부여 에센스' 매핑 (⑧ 원천)."""
     routes, refs = essence_acquisition(ESSENCE)
@@ -134,6 +152,27 @@ def test_parse_rune_per_slot() -> None:
     assert m["rank"] == 15
     assert m["acquisition"] == ["rune-socket"]
     assert m["per_slot_type"] == {slot: "Rune" for slot in RUNE}
+
+
+def test_parse_rune_accepts_1_0_nested_bonded_and_level_requirement() -> None:
+    parsed = parse_rune(
+        "Ancient Rune of Animosity",
+        {
+            "talisman": {
+                "1": "Gain 2 Druidic Prowess",
+                "bonded": {"1": "40% increased Stun Buildup", "statOrder": [1]},
+                "levelReq": 30,
+                "type": "Rune",
+            }
+        },
+    )
+
+    assert parsed["per_slot"]["talisman"] == [
+        "Gain 2 Druidic Prowess",
+        "Bonded: 40% increased Stun Buildup",
+    ]
+    assert parsed["bonded_lines"]["talisman"] == ["Bonded: 40% increased Stun Buildup"]
+    assert parsed["rank"] == 30
 
 
 @pytest.mark.parametrize(
@@ -173,6 +212,42 @@ def test_parse_base_weapon_and_ring() -> None:
     r = parse_base("Iron Ring", BASE_RING)
     assert r["implicit"] == "Adds 1 to 4 Physical Damage to Attacks"
     assert r["req"] == {"level": 12}
+
+
+def test_1_0_metadata_keyed_same_name_bases_are_all_preserved() -> None:
+    """표시명이 같아도 무기 수치가 다른 1.0 정의를 이름 하나로 덮지 않는다."""
+    from pok.kb.ingest.mods import _annotate_base_variants
+
+    rows = _annotate_base_variants(
+        [
+            parse_base(
+                "Metadata/Items/Test/Variant1",
+                {
+                    "name": "Shared Base",
+                    "type": "Staff",
+                    "weapon": {"AttackRateBase": 1.6},
+                    "implicit": "First",
+                },
+            ),
+            parse_base(
+                "Metadata/Items/Test/Variant2",
+                {
+                    "name": "Shared Base",
+                    "type": "Staff",
+                    "weapon": {"AttackRateBase": 1.4},
+                    "implicit": "Second",
+                },
+            ),
+        ]
+    )
+    records = [base_to_record(row, "1.0.0", "commit") for row in rows]
+    assert [row["id"] for row in records] == [
+        "item.shared-base-variant-variant1",
+        "item.shared-base",
+    ]
+    assert [row["data"]["weapon"]["AttackRateBase"] for row in records] == [1.6, 1.4]
+    assert records[0]["data"]["pob_key"] == "Metadata/Items/Test/Variant1"
+    assert records[1]["data"]["implicit_variants"] == ["First", "Second"]
 
 
 def _write_dumps(pob: Path) -> None:
@@ -477,15 +552,24 @@ def test_merge_promotes_ledger_and_desecrated(tmp_path: Path) -> None:
     (knowledge / "game-data" / "modifiers" / HEART_SHARD).write_text(
         json.dumps(heart_rec, ensure_ascii=False) + "\n", encoding="utf-8"
     )
+    essence_rec = {
+        **heart_rec,
+        "id": "modifier.essence-test",
+        "name": {"ko": "에센스", "en": "Essence"},
+        "data": {**heart_rec["data"], "origins": ["item"]},
+    }
+    essence_shard = knowledge / "game-data" / "modifiers" / "essence-poe2db-01.ndjson"
+    essence_shard.write_text(json.dumps(essence_rec, ensure_ascii=False) + "\n", encoding="utf-8")
 
     summary = merge_mods(out, knowledge, "t")
     assert (
         (knowledge / "game-data" / "modifiers" / HEART_SHARD).read_text(encoding="utf-8").strip()
     ), "다른 단계 소유 샤드는 잔재가 아니다 — 재실행이 지우면 안 된다"
+    assert essence_shard.read_text(encoding="utf-8").strip(), "essence apply 소유 샤드도 보존"
     assert summary["mods_included"] == 2, "확인분 승격 + 기존 수록분"
     assert summary["mods_excluded_to_ledger"] == 1, "미확인분은 원장으로"
     assert summary["mods_by_pool"]["desecrated"] == 2
-    assert summary["kb_total"] == 5, "수록 2 + Desecrated 2 + 보존된 heart 1"
+    assert summary["kb_total"] == 6, "수록 2 + Desecrated 2 + 보존된 downstream 2"
 
     ledger = json.loads((knowledge / "ingest" / "exclusions.json").read_text(encoding="utf-8"))
     assert ledger["unobtainable_mods"][0]["pob_keys"] == ["DeadZeal1"]
@@ -581,10 +665,23 @@ def test_currency_parse_and_merge(tmp_path: Path) -> None:
     root.mkdir()
     (root / "pyproject.toml").write_text("", encoding="utf-8")
     shutil.copytree(project_root() / "knowledge" / "schema", knowledge / "schema")
-    (knowledge / "game-data").mkdir()
+    currency_dir = knowledge / "game-data" / "currency"
+    currency_dir.mkdir(parents=True)
+    old = {
+        "id": "item.removed-currency",
+        "type": "Item",
+        "name": {"ko": "Removed", "en": "Removed"},
+        "tags": [],
+        "data": {"rarity": "currency", "currency_category": "stackable"},
+        "verification": "SUPPORTED_INFERENCE",
+        "sources": [{"src": "poe2db", "ref": "https://poe2db.tw/us/Removed", "patch": "old"}],
+    }
+    (currency_dir / "currency-01.ndjson").write_text(json.dumps(old) + "\n", encoding="utf-8")
 
     report = process_and_merge(raw, knowledge, "t")
-    assert report["written"] == 3 and report["kb_total"] == 3
+    assert report["written"] == 3 and report["kb_total"] == 4
+    assert report["preserved_deletion_candidates"] == 1
+    assert report["deletion_candidates"] == ["item.removed-currency"]
     assert report["by_category"] == {"splinter": 1, "stackable": 2}
     assert report["ko_names"] == 1, "카오스 오브만 ko가 다르다 (픽스처)"
     floor = report["verification"]["7_substance_floor"][0]
@@ -596,10 +693,38 @@ def test_currency_parse_and_merge(tmp_path: Path) -> None:
         encoding="utf-8"
     )
     recs = {json.loads(x)["id"]: json.loads(x) for x in shard.splitlines()}
+    assert "item.removed-currency" in recs, "원장 판정 전까지 현 스냅샷 미등재분 보존"
     chaos = recs["item.chaos-orb"]
     assert chaos["data"]["rarity"] == "currency"
     assert chaos["name"]["ko"] == "카오스 오브"
     assert chaos["data"]["effect_ko"] == "희귀 아이템의 무작위 속성 제거"
+
+
+def test_currency_fetch_is_bilingual_and_idempotent(tmp_path: Path) -> None:
+    """화폐 원시도 CLI 수집 경로로 받고, 캐시가 있으면 재요청하지 않는다."""
+    import httpx
+
+    from pok.kb.ingest.currency import fetch_pages
+
+    requested: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requested.append(str(request.url))
+        lang = request.url.path.split("/")[1]
+        return httpx.Response(200, content=f"currency-{lang}".encode())
+
+    raw = tmp_path / "raw"
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        first = fetch_pages(raw, client=client)
+        second = fetch_pages(raw, client=client)
+
+    assert first == {"us": 11, "kr": 11}
+    assert second == {"us": "skipped", "kr": "skipped"}
+    assert requested == [
+        "https://poe2db.tw/us/Stackable_Currency",
+        "https://poe2db.tw/kr/Stackable_Currency",
+    ]
+    assert (raw / "currency" / "stackable.us.html").read_bytes() == b"currency-us"
 
 
 def test_base_category_prefers_weapon_family_over_filename() -> None:
@@ -655,7 +780,7 @@ def test_unique_category_inherits_from_base() -> None:
 def test_poe1_remnant_mods_stay_out_of_the_kb() -> None:
     """PoE1 잔재 7건은 **재수집해도 안 돌아온다** (백로그 #17, 사용자 판정 2026-08-09).
 
-    이 7건은 얹으면 `new("Item", raw)`가 **예외를 던져 조립 자체가 실패**한다 —
+    이 7건은 얹으면 PoB `Item(raw)` 파서가 **예외를 던져 조립 자체가 실패**한다 —
     다른 파싱 갭(조용한 0)과 성질이 다르다. 레코드만 지우면 다음 ingest가 되살린다:
     `item-exclusive`는 스폰 가중치가 없는 게 정상이라 `_ALWAYS_INCLUDE` 지름길로
     **무증거 수록**되기 때문이다. 그래서 원장 기재 + `is_included` 양쪽을 잠근다.
@@ -734,6 +859,18 @@ def test_감소가_없으면_통과한다() -> None:
 
     ids = {"modifier.a", "modifier.b"}
     _reject_unexplained_loss(ids, ids | {"modifier.c"}, [], "0.5.4b")  # 증가는 정상
+
+
+def test_새_전량_스냅샷이_대체한_레코드_감소는_통과한다() -> None:
+    from pok.kb.ingest.mods import _reject_unexplained_loss
+
+    _reject_unexplained_loss(
+        {"modifier.old", "modifier.same"},
+        {"modifier.same", "modifier.new"},
+        [],
+        "1.0.0",
+        replaced_by_snapshot={"modifier.old"},
+    )
 
 
 def test_검사는_쓰기_전에_돈다() -> None:

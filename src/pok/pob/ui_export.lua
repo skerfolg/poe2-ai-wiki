@@ -143,11 +143,23 @@ local data
 if mode == "versions" then
   dofile(src .. "/GameVersions.lua")
   data = {versions = treeVersionList, latest = latestTreeVersion, targetVersion = liveTargetVersion}
+elseif mode == "tree-metadata" then
+  local tree = dofile(assert(arg[4], "missing tree.lua path"))
+  local starts = {}
+  for id, node in pairs(tree.nodes or {}) do
+    if node.isAscendancyStart then starts[id] = node end
+  end
+  data = { classes = tree.classes, nodes = starts }
+elseif mode == "tree" then
+  data = dofile(assert(arg[4], "missing tree.lua path"))
 elseif mode == "gems" then
   data = dofile(src .. "/Data/Gems.lua")
 elseif mode == "bases" then
   data = {}
-  for i = 4, #arg do assert(loadfile(arg[i]))(data) end
+  for i = 4, #arg do
+    local returned = assert(loadfile(arg[i]))(data)
+    if type(returned) == "function" then returned(data) end
+  end
 elseif mode == "mods" then
   data = {}
   for i = 4, #arg do
@@ -163,7 +175,10 @@ elseif mode == "uniques" then
 elseif mode == "skills" then
   load_global()
   data = {}
-  for i = 4, #arg do assert(loadfile(arg[i]))(data, mod, flag, mod) end
+  for i = 4, #arg do
+    local returned = assert(loadfile(arg[i]))(data, mod, flag, mod)
+    if type(returned) == "function" then returned(data, mod, flag, mod) end
+  end
 else
   error("unknown export mode: " .. tostring(mode))
 end

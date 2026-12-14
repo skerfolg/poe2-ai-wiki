@@ -1,0 +1,27 @@
+{
+  "id": "mechanic.flails",
+  "type": "Mechanic",
+  "name": {
+    "ko": "Flails",
+    "en": "Flails"
+  },
+  "tags": [
+    "mechanic",
+    "keyword"
+  ],
+  "data": {
+    "kind": "keyword",
+    "stats": [
+      "Flails are One-Handed Melee weapons that require Strength and Intelligence to equip. Flails cannot be Dual Wielded.",
+      "Flail Attacks tend to reward careful placement and long wind-up times with devastating effects."
+    ]
+  },
+  "verification": "GAME_DATA",
+  "sources": [
+    {
+      "src": "poe2db",
+      "ref": "https://poe2db.tw/us/Flails",
+      "patch": "1.0.0"
+    }
+  ]
+}

@@ -71,7 +71,11 @@ SUPPLY_AXES: tuple[tuple[str, str], ...] = (
     ("배치", r"Placement (?:speed|range)"),
     ("이동 제약 무효", r"unaffected by Slows|cannot be Slowed"),
     ("조건부 배율", r"if you've|against Rare and Unique|Recently, up to|more damage against"),
-    ("버프 스택", r"Tailwind|Combo\b|Infusion|Remnants?\b|stack of|minimum of \d+ Power"),
+    (
+        "버프 스택",
+        r"Tailwind|Combo\b|Infusion|Remnants?\b|Owl Feathers?|Primal Bounty|"
+        r"stack of|minimum of \d+ Power",
+    ),
     ("추가 피해 변환", r"Gain \d+% of .* as Extra"),
     ("연쇄 폭발", r"to Explode|create an additional"),
     ("반복 시전", r"chance to Echo|Repeatable Spells"),

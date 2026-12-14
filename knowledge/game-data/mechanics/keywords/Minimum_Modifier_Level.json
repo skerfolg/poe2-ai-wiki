@@ -1,0 +1,26 @@
+{
+  "id": "mechanic.minimum-modifier-level",
+  "type": "Mechanic",
+  "name": {
+    "ko": "Minimum Modifier Level",
+    "en": "Minimum Modifier Level"
+  },
+  "tags": [
+    "mechanic",
+    "keyword"
+  ],
+  "data": {
+    "kind": "keyword",
+    "stats": [
+      "Added random Modifiers are at least this level or higher, except if a specific Modifier type would be excluded entirely from being able to roll. Currency with a Minimum Modifier Level cannot be used on items with an item level below the Minimum Modifier Level."
+    ]
+  },
+  "verification": "GAME_DATA",
+  "sources": [
+    {
+      "src": "poe2db",
+      "ref": "https://poe2db.tw/us/Minimum_Modifier_Level",
+      "patch": "1.0.0"
+    }
+  ]
+}

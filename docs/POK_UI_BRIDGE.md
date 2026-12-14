@@ -48,7 +48,14 @@ PoB worker 프로토콜을 포함하지 않는다. standalone worker의 통합·
     "sourceCommit": "<40 hex>",
     "sourceDigest": "<64 hex>"
   },
-  "pob": {"commit": "<40 hex>", "sourceDigest": "<64 hex>"},
+  "pob": {
+    "commit": "<40 hex>",
+    "sourceDigest": "<64 hex>",
+    "runtimeTransform": "simplegraphic-to-luajit-v1",
+    "runtimeSourceSha256": "<64 hex>",
+    "runtimeDerivedSha256": "<64 hex>",
+    "runtimeDerivedIdentity": "<64 hex>"
+  },
   "kb": {
     "manifestSha256": "<64 hex>",
     "contentSha256": "<64 hex>",
@@ -67,6 +74,10 @@ pok-ui는 이 객체의 모든 필드를 bundle identity와 정확히 비교하�
 `pob_runtime_declaration`도 그대로 유지되며, loaded/source 불일치나 identity 변경은
 재연결·결과 폐기의 근거다. packaged runtime에서는 검증된 runtime manifest identity가
 정본이고 checkout에서는 현재 source·KB·PoB bytes로 같은 shape를 계산한다.
+`sourceDigest`는 기존 consumer 호환을 위한 derived `src/` digest이고, stock LuaJIT
+실행 정체성은 `runtimeTransform`과 source/derived inventory SHA-256,
+`runtimeDerivedIdentity` 네 값을 모두 비교해야 한다. commit만 같은 runtime은 호환으로
+간주하지 않는다.
 
 bridge identity는 다음 네 값의 tuple이다.
 

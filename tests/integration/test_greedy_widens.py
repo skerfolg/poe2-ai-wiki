@@ -7,12 +7,18 @@
 독스트링에 "반경·후보 수를 늘려라"라고 적어 두는 방식은 이 레포에서 실패가
 증명됐다(문서에만 있는 규율은 안 지켜진다). 그래서 도구가 스스로 넓힌다.
 
-실측 A/B (앵커 46포인트 + 예산 30 · 반경 7):
+실측 A/B (0.5.4b 앵커 46포인트 + 예산 30 · 반경 7):
 - 확장 없음: 스텝 **0** · 예산 30 전량 미사용 · rejected=1
 - 자동 확장: 스텝 **11** · 예산 30 전량 사용 (반경 7 → 14 → 24)
 
-⚠ `point_budget`이 76 → 72로 내려간 것은 시험을 통과시키려는 조정이 아니라 **회계가
-바뀌었기 때문**이다(#68). 이 앵커 11개는 일반 42 + 전직 4로 갈리는데, 예전엔 46을
+1.0.0 트리에서는 같은 고정 앵커 중 8개가 일반 62포인트로 연결되고
+3개는 연결되지 않는다. 자동 확장은 양수 후보 2수·5포인트를 찾고,
+남은 5포인트를 명시적으로 신고한다. 이 회귀가 고정하는 계약은 과거 스텝 수가
+아니라 **확장 전에는 0수, 확장 후에는 양수 후보 채택, 남은 예산 신고**다.
+
+아래는 0.5.4b에서 `point_budget`이 76 → 72로 내려간 이유다. 시험을
+통과시키려는 조정이 아니라 **회계가 바뀌었기 때문**이다(#68). 이 앵커
+11개는 일반 42 + 전직 4로 갈리는데, 예전엔 46을
 전부 일반 예산에서 뺐다(76-46=30). 이제 전직 4는 별도 풀이라 안 뺀다(76-42=34).
 그리디에 남는 몫을 이 시험이 재던 **30 그대로** 두려면 72가 맞다(72-42=30).
 """
@@ -78,11 +84,11 @@ def _spec():
 _ANCHORS_46P = (13407, 17548, 20677, 32763, 38537, 39369, 39552, 39595, 49220, 60735, 61834)
 
 
-def test_마른_라운드에_멈추지_않고_넓힌다(graph: TreeGraph, monkeypatch) -> None:
+def test_마른_라운드를_넓히고_남은_예산을_밝힌다(graph: TreeGraph, monkeypatch) -> None:
     anchors = _ANCHORS_46P
     objective = opt.Objective(weights={"CombinedDPS": 1.0, "TotalEHP": 0.6})
     common = {
-        "point_budget": 72,  # 일반 42 + 그리디 몫 30 (#68 회계 — 독스트링 참조)
+        "point_budget": 72,  # 1.0.0 일반 62 + 그리디 몫 10
         "candidate_radius": 7,
         "max_candidates_per_round": 14,
         "required_anchors": anchors,
@@ -102,7 +108,9 @@ def test_마른_라운드에_멈추지_않고_넓힌다(graph: TreeGraph, monkey
     after = opt.optimize_tree(_spec(), graph, objective, **common)
     assert after.steps, "넓히고도 한 수도 못 뒀다"
     assert any("넓혔다" in n for n in after.notes), "넓힌 사실을 안 밝혔다"
-    assert not any("쓰지 못하고 끝났다" in n for n in after.notes), "예산이 남았다"
+    assert any("예산 5포인트를 **쓰지 못하고 끝났다**" in n for n in after.notes), (
+        "1.0.0 트리의 남은 예산을 조용히 완성본으로 내보내면 안 된다"
+    )
 
 
 def test_시간_상한을_넘기면_멈추고_밝힌다(graph: TreeGraph) -> None:

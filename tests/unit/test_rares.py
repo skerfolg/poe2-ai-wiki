@@ -160,10 +160,9 @@ def test_jewel_pool_and_caps_come_from_canon() -> None:
     assert len(pool) > 100, f"훼손 모드뿐이면 안 된다 (실측 갭: 11건) — 지금 {len(pool)}건"
     from pok.engine.rares import _affix_caps
 
-    # ⚠ 이 시험은 한때 (2, 2)를 강제했고 **그게 결함이었다**(#34 E): 정본의
-    # `season_override`(0.5 주얼 총 5모드)를 생성기가 안 읽어 4줄까지만 냈다.
-    # 검사기는 이미 알고 있었으니 둘이 어긋나 있었던 것이다(§0 ④).
-    assert _affix_caps("Diamond", None)[:3] == (3, 3, 5), "주얼 = 각 3, **총 5**"
+    # 1.0은 기본 2/2다. 다섯 번째 줄은 실제 +1 Prefix/Suffix Modifier allowed
+    # 공급자가 선택된 뒤 legality/native 경로가 동적으로 연다.
+    assert _affix_caps("Diamond", None)[:3] == (2, 2, 4)
     assert _affix_caps("Sacred Focus", None)[:3] == (3, 3, 6), "장비는 3/3·총 6"
 
 
@@ -294,18 +293,13 @@ def test_trial_and_final_use_the_same_yardstick() -> None:
     )
 
 
-def test_jewel_cap_follows_the_season_override() -> None:
-    """0.5 주얼은 **총 5모드**다 — 생성기가 2/2로 자르고 있었다 (#34 E).
-
-    검사기(`legality._affix_limits`)는 이미 알고 있었으므로 **둘이 어긋나 있었다**
-    (§0 ④ 판정 주체가 둘이면 어긋난다). 실사용 주얼(`Maelstrom Shine`)이 5줄인데
-    도구는 4줄까지만 냈다.
-    """
+def test_jewel_cap_uses_the_1_0_base_rule_without_a_supplier() -> None:
+    """The removed 0.5 blanket override must not silently survive into 1.0."""
     from pok.engine.rares import _affix_caps
 
     pre, suf, total, label = _affix_caps("Emerald", None)
-    assert (pre, suf, total) == (3, 3, 5), (pre, suf, total)
-    assert "season_override" in label
+    assert (pre, suf, total) == (2, 2, 4), (pre, suf, total)
+    assert "season_override" not in label
     # 장비는 그대로 3/3·총 6 — 시즌 규칙을 남에게 흘리지 않는다
     assert _affix_caps("Lapis Amulet", None)[:3] == (3, 3, 6)
 

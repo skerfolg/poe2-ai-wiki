@@ -19,6 +19,7 @@ from typing import Any
 from pok.common.owned_process import spawn_owned, terminate_owned
 from pok.common.stdio import force_utf8_stdio
 from pok.pob.runner import run_native_capture
+from pok.pob.runtime_derivation import MANIFEST, TRANSFORM_ID, derive_runtime
 from pok.pob.worker_bundle import FORMAT, file_sha256, load_bundle
 
 
@@ -41,7 +42,9 @@ def _copy(source: Path, target: Path, *, visuals: bool = False) -> None:
     shutil.copytree(source, target, ignore=ignore)
 
 
-def _copy_headless_pob(root: Path, target: Path) -> tuple[str, ...]:
+def _copy_headless_pob(
+    root: Path, target: Path, *, content_root: Path | None = None
+) -> tuple[str, ...]:
     """Copy the upstream Windows release inventory, not development exports.
 
     HeadlessWrapper is the explicit upstream headless entry point. Visual assets
@@ -49,6 +52,7 @@ def _copy_headless_pob(root: Path, target: Path) -> tuple[str, ...]:
     stay inside the pinned checkout and be Git tracked; never guess or skip them.
     """
     root = root.resolve()
+    content_root = (content_root or root).resolve()
     raw = (root / "manifest.xml").read_bytes()
     if b"<!DOCTYPE" in raw.upper():
         raise ValueError("Unsupported upstream manifest DTD")
@@ -102,10 +106,32 @@ def _copy_headless_pob(root: Path, target: Path) -> tuple[str, ...]:
     # Validate the whole selection before publishing any of these files.
     target.mkdir(parents=True)
     for relative in sorted(paths):
+        derived_source = content_root / relative
+        content_source = derived_source if derived_source.is_file() else root / relative
+        content_base = content_root if content_source == derived_source else root
+        if not content_source.is_file() or not content_source.resolve().is_relative_to(
+            content_base
+        ):
+            raise ValueError(f"Derived PoB runtime resource unavailable: {relative}")
         destination = target / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(root / relative, destination)
+        shutil.copyfile(content_source, destination)
     return tuple(sorted(paths))
+
+
+def _copy_derived_headless_pob(
+    root: Path, target: Path, commit: str
+) -> tuple[tuple[str, ...], dict[str, Any]]:
+    """Copy manifest-selected bytes from the reviewed stock-LuaJIT derivation."""
+    with tempfile.TemporaryDirectory(prefix="pob-runtime-derive-", dir=target.parent) as temporary:
+        derived = Path(temporary) / TRANSFORM_ID
+        declaration = derive_runtime(root, derived, commit)
+        inventory = list(_copy_headless_pob(root, target, content_root=derived))
+        derivation_manifest = target / MANIFEST
+        derivation_manifest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(derived / MANIFEST, derivation_manifest)
+        inventory.append(MANIFEST)
+    return tuple(sorted(inventory)), declaration
 
 
 def _git(root: Path, *args: str) -> str:
@@ -274,7 +300,7 @@ def build_bundle(
     (target / "scripts").mkdir()
     for path in (adapter_root / "scripts").glob("*.lua"):
         shutil.copyfile(path, target / "scripts" / path.name)
-    pob_inventory = _copy_headless_pob(pob_root, output / "pob")
+    pob_inventory, derivation = _copy_derived_headless_pob(pob_root, output / "pob", pob_commit)
     python = output / "python"
     python.mkdir()
     source_python = python_home / "python.exe"
@@ -349,9 +375,13 @@ def build_bundle(
                 "adapter_commit": _git(adapter_root, "rev-parse", "HEAD"),
                 "adapter_dirty": dirty,
                 "pob_tracked_source_verified": True,
-                "pob_runtime_inventory": "upstream-manifest-headless-win32-v1",
+                "pob_runtime_inventory": "derived-upstream-manifest-headless-win32-v1",
                 "pob_upstream_manifest_sha256": file_sha256(pob_root / "manifest.xml"),
                 "pob_runtime_file_count": len(pob_inventory),
+                "pob_runtime_transform": TRANSFORM_ID,
+                "pob_runtime_derivation_identity": derivation["identity"],
+                "pob_runtime_source_sha256": derivation["source"]["sha256"],
+                "pob_runtime_derived_sha256": derivation["derived"]["sha256"],
             },
         }
         path = output / "worker-manifest.json"

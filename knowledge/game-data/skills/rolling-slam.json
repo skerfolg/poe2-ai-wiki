@@ -28,16 +28,18 @@
       }
     ],
     "stats": [
-      "+1 second to Total Attack Time",
       "While Dual Wielding, both weapons hit with 30% less damage",
+      "Both weapons Hit separately while Dual Wielding",
       "50% more Stun buildup",
+      "While Dual Wielding, both weapons Hit separately with 30%",
+      "less damage",
       "Impact radius is 1.4 metres",
       "50% more Damage against Heavy Stunned Enemies",
       "Impact radius is 1.8 metres"
     ],
     "quality_stats": [
       "(0 — 100)% increased Stun Threshold while using Skill",
-      "Break Armour equal to (0 — 40)% of Physical damage dealt"
+      "(0 — 20)% more Area of Effect"
     ],
     "cooldown_s": 0.0,
     "source": "gem",
@@ -76,32 +78,29 @@
           ]
         }
       ]
-    }
+    },
+    "granted_by": [
+      "Uncut Skill Gem (Level 1)"
+    ]
   },
   "verification": "GAME_DATA",
   "sources": [
     {
       "src": "poe2db",
       "ref": "https://poe2db.tw/us/Rolling_Slam",
-      "patch": "0.5.4b"
+      "patch": "1.0.0"
     },
     {
       "src": "pob",
       "ref": "Metadata/Items/Gems/SkillGemRollingSlam",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
-    },
-    {
-      "src": "pob",
-      "ref": "Data/Skills (skillTypes·statSets·require/exclude·fromItem)",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
+      "patch": "1.0.0",
+      "pob": "9a094f80853e72e5ca4a71530363dd5ea478dcb0"
     },
     {
       "src": "pob",
       "ref": "Data/Skills (skillTypes·statSets·require/exclude·fromItem·weaponTypes)",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
+      "patch": "1.0.0",
+      "pob": "9a094f80853e72e5ca4a71530363dd5ea478dcb0"
     }
   ],
   "conditions": [

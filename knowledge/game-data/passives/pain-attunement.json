@@ -14,17 +14,32 @@
     "kind": "keystone",
     "node_id": "55048",
     "stats": [
-      "생명력이 최대일 때 치명타 피해 보너스 30% 감폭",
-      "낮은 생명력 상태일 때 치명타 피해 보너스 30% 증폭"
+      "낮은 생명력 상태의 적에게 명중당하면 8초 동안 주는 피해 20% 증폭",
+      "플레이어에 대한 명중의 치명타 피해 보너스 50% 증폭"
     ],
     "stats_en": [
-      "30% less Critical Damage Bonus when on Full Life",
-      "30% more Critical Damage Bonus when on Low Life"
+      "Deal 20% more Damage for 8 seconds when you are Hit by an Enemy when on Low Life",
+      "Hits against you have 50% more Critical Damage Bonus"
     ],
     "connections": [],
     "position": {
-      "x": -8287.77,
-      "y": -6378.53
+      "x": -8302.2,
+      "y": -6288.26
+    },
+    "pob_modeling": {
+      "supported": false,
+      "kind": "tree-line-unparsed",
+      "detail": "PoB가 이 노드 문구 2줄 중 1줄을 계산에 넣지 못한다(extra) — 델타 0은 '값어치 없음'이 아니라 **'측정 안 됨'**이다.",
+      "workaround": "등가 문구로 바꿔 아이템 텍스트에 주입하면 접사로 파싱된다(원문 그대로는 또 떨어진다 — 대상 한정어가 원인). 실측이 아니라 **추산**임을 산출물에 남길 것. 배경: `pok.pob.parse_gaps`",
+      "snapshot": "9a094f8",
+      "unparsed": [
+        {
+          "line": 1,
+          "text": "Deal 20% more Damage for 8 seconds when you are Hit by an Enemy when on Low Life",
+          "kind": "extra",
+          "remainder": "when you are Hit by an Enemy  Hits against you have 50% more Critical Damage Bonus"
+        }
+      ]
     }
   },
   "verification": "GAME_DATA",
@@ -32,12 +47,12 @@
     {
       "src": "poe2db",
       "ref": "https://poe2db.tw/us/passive-skill-tree/#55048",
-      "patch": "0.5.4b"
+      "patch": "1.0.0"
     },
     {
       "src": "pob",
-      "ref": "TreeData/0_5 node 55048",
-      "patch": "0.5.4b"
+      "ref": "TreeData/1_0 node 55048",
+      "patch": "1.0.0"
     }
   ],
   "conditions": [

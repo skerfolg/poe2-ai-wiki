@@ -10,10 +10,10 @@ PoB가 전직을 못 잡았다. 전직 9노드가 **일반 패시브로 세어�
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 import pytest
 
+from pok.kb.pob_pin import pob_src_dir
 from pok.pob.buildxml import (
     ASCENDANCY_ID,
     CLASS_INTERNAL_ID,
@@ -22,7 +22,7 @@ from pok.pob.buildxml import (
     to_xml,
 )
 
-POB_TREE = Path("external/pob/5d173cb/src/TreeData/0_5/tree.lua")
+POB_TREE = pob_src_dir() / "TreeData" / "1_0" / "tree.lua"
 
 
 def _spec(class_name: str = "Witch", ascendancy: str = "Witch2") -> BuildSpec:
@@ -38,13 +38,13 @@ def test_emits_both_formats() -> None:
     for attr in ("classId=", "ascendClassId=", "classInternalId=", "ascendancyInternalId="):
         assert attr in spec.group(0), f"{attr} 누락 — 구·신 형식을 모두 내야 한다"
     assert 'ascendClassId="2"' in spec.group(0)
-    assert 'classId="6"' in spec.group(0)  # Witch의 구형식 id는 6 (integerId 1과 다르다)
+    assert 'classId="1"' in spec.group(0)  # 1.0 Witch의 구형식 id
 
 
-def test_legacy_and_internal_ids_differ_for_witch() -> None:
+def test_legacy_and_internal_ids_can_differ() -> None:
     """둘을 같은 수로 착각하면 조용히 다른 클래스가 된다."""
-    assert CLASS_LEGACY_ID["Witch"] == 6
-    assert CLASS_INTERNAL_ID["Witch"] == 1
+    assert CLASS_LEGACY_ID["Warrior"] == 5
+    assert CLASS_INTERNAL_ID["Warrior"] == 6
 
 
 def test_unknown_ascendancy_rejected() -> None:

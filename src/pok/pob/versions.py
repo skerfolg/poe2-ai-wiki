@@ -15,17 +15,25 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from pok.common.paths import project_root
+from pok.pob.runtime_derivation import (
+    MANIFEST,
+    TRANSFORM_ID,
+    derived_runtime_path,
+    ensure_derived_runtime,
+)
 
 POB_REPO = "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2.git"
 
 
 @dataclass(frozen=True)
 class PobSnapshot:
-    """검증된 PoB 스냅샷 — src_dir을 cwd로 LuaJIT을 돌릴 수 있는 상태."""
+    """검증된 PoB 실행 스냅샷 — 원본 commit과 파생 runtime을 함께 식별한다."""
 
     commit: str  # 전체 SHA (manifest 기록값)
-    root: Path  # external/pob/<short>/
-    src_dir: Path  # HeadlessWrapper.lua 가 있는 곳
+    root: Path  # var/pob-derived/<pin>-<transform>/
+    src_dir: Path  # derived HeadlessWrapper.lua 가 있는 곳
+    runtime_identity: str | None = None  # derived-runtime manifest identity
+    source_root: Path | None = None  # immutable external/pob/<short>/
 
     @property
     def short(self) -> str:
@@ -55,9 +63,11 @@ def runtime_declaration(root: Path | None = None) -> dict[str, object]:
         result.update(
             status="declared",
             pob_commit=commit,
+            runtime_transform=TRANSFORM_ID,
             snapshot_available=(
                 base / "external/pob" / commit[:7] / "src/HeadlessWrapper.lua"
             ).is_file(),
+            derived_runtime_available=(derived_runtime_path(base, commit) / MANIFEST).is_file(),
         )
     except (OSError, ValueError, RuntimeError) as exc:
         result.update(status="unavailable", pob_commit=None, reason=type(exc).__name__)
@@ -82,7 +92,14 @@ def resolve_snapshot(root: Path | None = None, commit: str | None = None) -> Pob
             f"  git -C {snap_root} fetch --depth 1 origin {sha}\n"
             f"  git -C {snap_root} checkout FETCH_HEAD"
         )
-    return PobSnapshot(commit=sha, root=snap_root, src_dir=src)
+    runtime_root, derivation = ensure_derived_runtime(base, snap_root, sha)
+    return PobSnapshot(
+        commit=sha,
+        root=runtime_root,
+        src_dir=runtime_root / "src",
+        runtime_identity=str(derivation["identity"]),
+        source_root=snap_root,
+    )
 
 
 def find_luajit() -> str:
@@ -96,6 +113,6 @@ def find_luajit() -> str:
     if found is None:
         raise FileNotFoundError(
             "luajit을 찾지 못함 — PATH에 추가하거나 POK_LUAJIT로 지정 "
-            "(mac: brew install luajit / Windows: MSYS2 mingw-w64-x86_64-luajit)"
+            "(mac: brew install luajit / Windows: MSYS2 mingw-w64-ucrt-x86_64-luajit)"
         )
     return found

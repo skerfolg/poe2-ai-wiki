@@ -404,6 +404,7 @@ _SUF_SPELL_CRIT = "15% increased Critical Hit Chance for Spells"  # suffix
 _SUF_SPELL_CRIT_DMG = "20% increased Critical Spell Damage Bonus"  # suffix
 _SUF_ATK_CRIT_DMG = "20% increased Critical Damage Bonus for Attack Damage"  # suffix
 _SUF_CRIT = "15% increased Critical Hit Chance"  # suffix, CriticalStrikeChance
+_SUF_PREFIX_CAPACITY = "+1 Prefix Modifier allowed"  # suffix, Liquid-granted in 1.0
 
 
 def test_주얼_기본_한도_2_2는_통과(checker: ItemLegalityChecker) -> None:
@@ -411,22 +412,22 @@ def test_주얼_기본_한도_2_2는_통과(checker: ItemLegalityChecker) -> Non
     assert report.is_legal, report
 
 
-def test_주얼_시즌_5줄_2접두_3접미는_통과(checker: ItemLegalityChecker) -> None:
-    """0.5 season_override — 총 5모드, 3접미/2접두 (crafting-rules/board-rules.json)."""
+def test_주얼_1_0_한도_공급_포함_5줄은_통과(checker: ItemLegalityChecker) -> None:
+    """1.0 five-affix jewels require the matching explicit capacity supplier."""
     report = checker.check(
         _jewel(
             _PRE_SPELL,
+            _PRE_TRIGGER,
             _PRE_SUFFIX_EFFECT,
+            _SUF_PREFIX_CAPACITY,
             _SUF_SPELL_CRIT,
-            _SUF_SPELL_CRIT_DMG,
-            _SUF_ATK_CRIT_DMG,
         )
     )
     assert report.is_legal, report
 
 
 def test_주얼_3접두_3접미는_거부(checker: ItemLegalityChecker) -> None:
-    """override는 총 5모드까지 — 3/3(총 6)은 불허."""
+    """No blanket 1.0 override allows unsupported 3/3 jewels."""
     report = checker.check(
         _jewel(
             _PRE_SPELL,
@@ -1035,6 +1036,17 @@ def test_decorated_rune_line_matches_on_uniques(checker: ItemLegalityChecker) ->
     )
     report = checker.check(text)
     assert report.is_legal, [(v.status, v.line) for v in report.verdicts]
+
+
+def test_1_0_buildraw_affix_flags_are_decoration(checker: ItemLegalityChecker) -> None:
+    """PoB 0.25.0 prefixes rendered affix text with ``{prefix}``/``{suffix}``."""
+    text = (
+        "Rarity: RARE\nX\nLapis Amulet\nItem Level: 80\n"
+        "{tags:caster_damage,damage,caster}{prefix}30% increased Spell Damage\n"
+        "{tags:caster,gem}{suffix}+3 to Level of all Spell Skills\n"
+    )
+    report = checker.check(text)
+    assert report.is_legal, [(v.status, v.line, v.reason) for v in report.verdicts]
 
 
 def test_declaration_form_is_judged_like_plain_text(checker: ItemLegalityChecker) -> None:

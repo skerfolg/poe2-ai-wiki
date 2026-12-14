@@ -56,7 +56,7 @@ class TestBuildXml:
         assert spec_el.get("classInternalId") == "7"  # Sorceress
         assert spec_el.get("ascendancyInternalId") == "Sorceress1"
         assert spec_el.get("nodes") == "4739,22419"
-        assert spec_el.get("treeVersion") == "0_5"
+        assert spec_el.get("treeVersion") == "1_0"
 
     def test_젬과_소켓그룹(self) -> None:
         root = ET.fromstring(to_xml(_spec()))

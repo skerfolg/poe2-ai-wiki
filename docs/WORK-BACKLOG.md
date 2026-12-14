@@ -4,7 +4,7 @@
 **Policy**: [Workflow Governance](WORKFLOW-GOVERNANCE.md)
 **Current control**: [CURRENT-PLAN.md](CURRENT-PLAN.md)
 
-This file records work that is intentionally not assigned to a release version yet. Version numbers are assigned later, when completed work is composed into a release via the `workflow-release` skill.
+This file records work that is intentionally not assigned to a release version yet. Version numbers are assigned later, when completed work is composed into a versioned bundle via the `workflow-release` skill.
 
 ## Backlog Rules
 
@@ -18,8 +18,8 @@ This file records work that is intentionally not assigned to a release version y
 
 | Item | Status | Activation gate | Current disposition |
 | --- | --- | --- | --- |
-| BI-ui-bridge | active | owner approved phase 1 | MCP stdio PoB-document contract implementation |
-| BI-search-revision | waiting | resume only by explicit user direction | temporarily closed after PR158 merged; user review work remains |
+| BI-poe2-1-0-data-pob | active | owner requested official 1.0 baseline and exact PoB pin | canonical ingest, immutable derived runtime, independent PR |
+| BI-search-revision | waiting | resume only by explicit user direction | PR158 merged; user review work remains |
 
 ### Status Vocabulary
 
@@ -32,11 +32,25 @@ This file records work that is intentionally not assigned to a release version y
 
 ## Backlog Items
 
-Each candidate lane gets its own subsection below the Queue table. Use the shape illustrated by the example. Remove the example before adding real items.
+Each candidate lane gets its own subsection below the Queue table.
 
 ## Current Notes
 
 - Keep this file focused on candidate lanes; once a lane is active, its detailed phases live in `CURRENT-PLAN.md`, not here.
+- `BI-ui-bridge` was merged as PR #159 at main `39441ac`; its durable consumer contract is
+  [POK_UI_BRIDGE.md](POK_UI_BRIDGE.md), and it is no longer an active backlog lane.
+
+### BI-poe2-1-0-data-pob
+
+**Purpose**: PoE2 1.0.0 authoritative data baseline과 exact compatible PoB snapshot을
+immutable provenance와 함께 갱신한다.
+
+**Status**: active — owner가 canonical ingest, derived stock-LuaJIT runtime, 검증과
+독립 PR을 요청했다. 상세 단계는 [CURRENT-PLAN](CURRENT-PLAN.md)이 통제한다.
+
+**Out of scope**: sibling pok-ui 수정과 merge. pok-ui의 동일 derived identity 통합은
+[BACKLOG #230](BACKLOG.md#230-pok-ui-독립-런타임을-poe2-10-pob-스냅샷으로-재생성)이며
+coordinator가 독립 검증을 소유한다.
 
 ### BI-search-revision
 
@@ -48,29 +62,6 @@ Each candidate lane gets its own subsection below the Queue table. Use the shape
 **Progress**: 구현·복구·실제 비교와 PR158 병합 완료. 사용자 실물 검토, 최종 트리/성유
 공동 비교, #188 전체 품질 목표는 미완료. 상세 진행과 증거는
 [실행 계획](POK_SEARCH_REVISION_PLAN.md) 및 CURRENT-PLAN의 보존 절을 따른다.
-
-### BI-ui-bridge
-
-**Purpose**: pok-ui가 현행 PoK MCP에 연결해 정확한 PoB XML을 immutable 문서로 캡처,
-CAS 편집, 선택 측정, 회수할 수 있는 additive `pok.ui-bridge.v1` 계약을 제공한다.
-
-**Status**: active — owner가 phase 1 구현·검증·PR을 승인했다.
-
-**Sub-task scope**:
-
-| Sub | Subject | Why |
-| --- | --- | --- |
-| U1 | capability와 live identity 노출 | UI가 레거시 도구 추측 없이 지원 여부를 판정한다 |
-| U2 | artifact/evidence schema와 stable error | proposal 근거와 refusal을 기계적으로 소비한다 |
-| U3 | capture→inspect→CAS edit→optional compute→read 회귀 | 대표 workflow의 불변성과 정확한 XML을 잠근다 |
-| U4 | 소비 문서·호환/rollout 명시 | pok-ui가 Python 내부 구현 없이 adapter를 작성한다 |
-| U5 | 단위·통합·CI와 PR | 독립 병합 가능한 additive 변경을 검증한다 |
-
-**Verification**: 관련 단위, stored-result/execution 회귀, native document integration,
-Ruff/Mypy, CI가 통과하고 기존 도구·성공 필드를 제거하지 않는다.
-
-**Risks**: `server_info`가 16KB 인라인 한계를 넘으면 기존 stored-result paging으로
-회수하며, standalone worker 수렴과 구조적 item/tree/gem 편집은 이 lane에서 제외한다.
 
 ### 이전 진행 기록 보존
 

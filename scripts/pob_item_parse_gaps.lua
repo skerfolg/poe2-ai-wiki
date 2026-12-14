@@ -53,7 +53,7 @@ local function flush()
   -- 실제 아이템 텍스트 형식 그대로 — PoB가 베이스·희귀도를 읽어야 접사로 취급한다.
   local raw = "Rarity: RARE\nPoK Probe\n" .. base .. "\nItem Level: 100\n"
       .. table.concat(lines, "\n")
-  local ok, item = pcall(function() return new("Item", raw) end)
+  local ok, item = pcall(function() return new("Item"):Item(raw) end)
   if not ok or not item then
     -- 파싱 중 PoB가 **예외를 던진** 경우. 조용한 0과는 성질이 다르다(예: "Socketed Gems
     -- are Supported by Level N X"가 PoE2에 없는 서포트를 찾다 죽는다). 갭으로 뭉뚱그리면

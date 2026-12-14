@@ -19,21 +19,20 @@
       "chaos"
     ],
     "cost_resource": "mana",
-    "description": "Fire a noxious arrow at the ground, creating a cloud of flammable poisonous gas at the end of its flight. The cloud will detonate if hit by a Detonator skill or if an Ignited enemy touches it, creating a fiery explosion.",
+    "description": "Fire a noxious arrow at the ground, creating a cloud of flammable gas that inflicts Necrotic Poison on enemies within it. The cloud will detonate if hit by a Detonator Skill, creating a fiery blast.",
     "tier": 7,
     "cost": [
       {
         "resource": "Mana",
-        "min": 9.0,
+        "min": 19.0,
         "max": 62.0,
-        "at_level_1": 9.0,
+        "at_level_1": 19.0,
         "at_max_level": 62.0
       }
     ],
     "stats": [
       "Impact radius is 1.8 metres",
-      "Limit 6 Poison Clouds",
-      "Does not Hit, but Poisons enemies as though Hitting them",
+      "Inflicts Necrotic Poison on targets within the cloud as though Hitting them",
       "Gains +20% more Radius per second, up to a maximum of +80%",
       "Cloud radius is 1.8 metres",
       "Cloud duration is 4 seconds",
@@ -41,8 +40,8 @@
     ],
     "quality_stats": [
       "+(0 — 0.4) metres to impact radius",
-      "Deals (0 — 20)% more Fire Damage",
-      "+(0 — 0.4) metres to cloud radius"
+      "+(0 — 0.4) metres to cloud radius",
+      "Deals (0 — 20)% more Fire Damage"
     ],
     "cooldown_s": 0.0,
     "source": "gem",
@@ -61,7 +60,8 @@
       "should use additive aiming animation [1]",
       "display skill poisons without hit [1]",
       "display statset hide usage stats [1]",
-      "display statset no hit damage [1]"
+      "display statset no hit damage [1]",
+      "active skill base area of effect radius [18]"
     ],
     "pob": {
       "gem_id": "Metadata/Items/Gems/SkillGemGasArrow",
@@ -96,32 +96,29 @@
           ]
         }
       ]
-    }
+    },
+    "granted_by": [
+      "Uncut Skill Gem (Level 7)"
+    ]
   },
   "verification": "GAME_DATA",
   "sources": [
     {
       "src": "poe2db",
       "ref": "https://poe2db.tw/us/Gas_Arrow",
-      "patch": "0.5.4b"
+      "patch": "1.0.0"
     },
     {
       "src": "pob",
       "ref": "Metadata/Items/Gems/SkillGemGasArrow",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
-    },
-    {
-      "src": "pob",
-      "ref": "Data/Skills (skillTypes·statSets·require/exclude·fromItem)",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
+      "patch": "1.0.0",
+      "pob": "9a094f80853e72e5ca4a71530363dd5ea478dcb0"
     },
     {
       "src": "pob",
       "ref": "Data/Skills (skillTypes·statSets·require/exclude·fromItem·weaponTypes)",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
+      "patch": "1.0.0",
+      "pob": "9a094f80853e72e5ca4a71530363dd5ea478dcb0"
     }
   ],
   "conditions": [

@@ -27,7 +27,10 @@ on:
 env:
   PYTHONUTF8: "1"
   POB_REPO: https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2.git
-  POB_COMMIT: 5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6
+  POB_COMMIT: 9a094f80853e72e5ca4a71530363dd5ea478dcb0
+  # pull_request의 github.sha는 synthetic merge commit이다. Artifact와 로그에는
+  # 실제 검토 중인 head SHA를 쓰고 push에서는 github.sha로 fallback한다.
+  CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 
 jobs:
   smoke:
@@ -44,12 +47,12 @@ jobs:
       - name: Python runtime dependencies
         run: pip install -e ".[dev]"
 
-      - name: PoB 클론 캐시
+      - name: PoB source clone cache
         id: pob-cache
         uses: actions/cache@v4
         with:
           path: external/pob
-          key: ${{ runner.os }}-pob-native-v2-${{ env.POB_COMMIT }}
+          key: ${{ runner.os }}-pob-source-v4-${{ env.POB_COMMIT }}
 
       - name: PoB 소스 (고정 커밋)
         if: steps.pob-cache.outputs.cache-hit != 'true'
@@ -61,7 +64,34 @@ jobs:
           git -C "$dir" config core.autocrlf false
           git -C "$dir" remote add origin "$POB_REPO"
           git -C "$dir" fetch --depth 1 origin "$POB_COMMIT"
-          git -C "$dir" checkout FETCH_HEAD
+          git -C "$dir" checkout --detach FETCH_HEAD
+
+      - name: Verify exact clean PoB pin and empty derived target
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_dir="external/pob/${POB_COMMIT:0:7}"
+          derived_dir="var/pob-derived/${POB_COMMIT:0:7}-simplegraphic-to-luajit-v1"
+          test "$(git -C "$source_dir" rev-parse HEAD)" = "$POB_COMMIT"
+          git -C "$source_dir" reset --hard "$POB_COMMIT"
+          git -C "$source_dir" clean -ffdx
+          test -z "$(git -C "$source_dir" diff --name-only)"
+          test -z "$(git -C "$source_dir" diff --cached --name-only HEAD)"
+          if test -e "$derived_dir"; then
+            echo "refusing to reuse derived runtime: $derived_dir" >&2
+            exit 1
+          fi
+
+      - name: Fresh stock-LuaJIT derived runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pok.pob.runtime_derivation \
+            --source "external/pob/${POB_COMMIT:0:7}" \
+            --output "var/pob-derived/${POB_COMMIT:0:7}-simplegraphic-to-luajit-v1" \
+            --commit "$POB_COMMIT"
+          echo "candidate_sha=$CANDIDATE_SHA"
+          cat "var/pob-derived/${POB_COMMIT:0:7}-simplegraphic-to-luajit-v1/runtime/derivation.json"
 
       - name: LuaJIT 설치 (macOS)
         if: runner.os == 'macOS'
@@ -71,26 +101,45 @@ jobs:
         if: runner.os == 'Windows'
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
-          install: mingw-w64-x86_64-luajit
+          # MINGW64 no longer publishes LuaJIT and UCRT64 passed the short
+          # smoke before crashing with 0xC0000005 in the full native suite.
+          # CLANG64 is a supported MSYS2 environment with a current LuaJIT.
+          msystem: CLANG64
+          install: mingw-w64-clang-x86_64-luajit
 
       - name: 스모크 실행 (macOS)
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          cd "external/pob/${POB_COMMIT:0:7}/src"
-          echo "" | LUA_PATH="./?.lua;../runtime/lua/?.lua;../runtime/lua/?/init.lua;;" \
-            luajit "$GITHUB_WORKSPACE/scripts/pob_smoke.lua" | tee out.log
-          grep -q "^POK_OK$" out.log
+          set -euo pipefail
+          log="$RUNNER_TEMP/pob-smoke-macos.log"
+          (
+            cd "var/pob-derived/${POB_COMMIT:0:7}-simplegraphic-to-luajit-v1/src"
+            echo "" | LUA_PATH="./?.lua;../runtime/lua/?.lua;../runtime/lua/?/init.lua;;" \
+              luajit "$GITHUB_WORKSPACE/scripts/pob_smoke.lua"
+          ) | tee "$log"
+          grep -q "^POK_OK$" "$log"
 
       - name: 스모크 실행 (Windows)
         if: runner.os == 'Windows'
         shell: msys2 {0}
         run: |
-          cd "external/pob/${POB_COMMIT:0:7}/src"
-          echo "" | LUA_PATH="./?.lua;../runtime/lua/?.lua;../runtime/lua/?/init.lua;;" \
-            luajit "$GITHUB_WORKSPACE/scripts/pob_smoke.lua" | tee out.log
-          grep -q "^POK_OK$" out.log
+          set -euo pipefail
+          log="$(cygpath -u "$RUNNER_TEMP")/pob-smoke-windows.log"
+          (
+            cd "var/pob-derived/${POB_COMMIT:0:7}-simplegraphic-to-luajit-v1/src"
+            echo "" | LUA_PATH="./?.lua;../runtime/lua/?.lua;../runtime/lua/?/init.lua;;" \
+              luajit "$GITHUB_WORKSPACE/scripts/pob_smoke.lua"
+          ) | tee "$log"
+          grep -q "^POK_OK$" "$log"
+
+      - name: Verify derived identity after smoke
+        shell: bash
+        run: >-
+          python -m pok.pob.runtime_derivation
+          --source "external/pob/${POB_COMMIT:0:7}"
+          --output "var/pob-derived/${POB_COMMIT:0:7}-simplegraphic-to-luajit-v1"
+          --commit "$POB_COMMIT"
 
       - name: Export LuaJIT path (Windows)
         if: runner.os == 'Windows'
@@ -109,3 +158,13 @@ jobs:
         with:
           name: native-results-${{ runner.os }}
           path: native-results.xml
+
+      - name: Derived runtime evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pob-derivation-${{ runner.os }}-${{ env.CANDIDATE_SHA }}
+          path: |
+            var/pob-derived/*-simplegraphic-to-luajit-v1/runtime/derivation.json
+            ${{ runner.temp }}/pob-smoke-*.log
+          if-no-files-found: error

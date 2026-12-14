@@ -22,22 +22,23 @@
     "cost": [
       {
         "resource": "Mana",
-        "min": 5.0,
+        "min": 7.0,
         "max": 57.0,
-        "at_level_1": 5.0,
+        "at_level_1": 7.0,
         "at_max_level": 57.0
       }
     ],
     "cast_time_s": 0.8,
     "stats": [
-      "Deals (5 — 138) to (9 — 257) Chaos Damage",
-      "Deals (9.2 — 443.5) Chaos damage per second",
+      "Deals (8 — 138) to (16 — 257) Chaos Damage",
+      "Deals (16.5 — 454.8) Chaos damage per second",
+      "Inflicts (8.3 — 227.4) Decay per second",
       "Modifiers to Spell Damage apply to Debuff 's Damage over Time",
       "Debuff duration is 4 seconds"
     ],
     "quality_stats": [
-      "+(0 — 1) second to Debuff duration",
-      "Chains +(0 — 4) times"
+      "Chains +(0 — 4) times",
+      "+(0 — 1) second to Debuff duration"
     ],
     "cooldown_s": 0.0,
     "source": "gem",
@@ -54,7 +55,8 @@
       "projectile uses contact position [1]",
       "pvp skill dot attack time override ms [10000]",
       "should use additive aiming animation [1]",
-      "display statset hide usage stats [1]"
+      "display statset hide usage stats [1]",
+      "inflict decay as dot child buff [1]"
     ],
     "pob": {
       "gem_id": "Metadata/Items/Gems/SkillGemEssenceDrain",
@@ -83,32 +85,29 @@
           ]
         }
       ]
-    }
+    },
+    "granted_by": [
+      "Uncut Skill Gem (Level 3)"
+    ]
   },
   "verification": "GAME_DATA",
   "sources": [
     {
       "src": "poe2db",
       "ref": "https://poe2db.tw/us/Essence_Drain",
-      "patch": "0.5.4b"
+      "patch": "1.0.0"
     },
     {
       "src": "pob",
       "ref": "Metadata/Items/Gems/SkillGemEssenceDrain",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
-    },
-    {
-      "src": "pob",
-      "ref": "Data/Skills (skillTypes·statSets·require/exclude·fromItem)",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
+      "patch": "1.0.0",
+      "pob": "9a094f80853e72e5ca4a71530363dd5ea478dcb0"
     },
     {
       "src": "pob",
       "ref": "Data/Skills (skillTypes·statSets·require/exclude·fromItem·weaponTypes)",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
+      "patch": "1.0.0",
+      "pob": "9a094f80853e72e5ca4a71530363dd5ea478dcb0"
     }
   ],
   "relations": [

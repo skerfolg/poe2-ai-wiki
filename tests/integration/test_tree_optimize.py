@@ -53,7 +53,7 @@ def test_노드_델타_실측(graph: TreeGraph) -> None:
     assert d.per_point("CombinedDPS") > 0
 
 
-_SOCKET = 61419  # Sorceress 시작에서 최단 10포인트인 jewel-socket (KB 실측)
+_SOCKET = 61419  # 1.0.0 Sorceress 경로에서 소켓 직전까지 일반 19포인트
 _JEWEL_TMPL = (
     "Rarity: RARE\nPok Jewel\nSapphire\nItem Level: 81\n"
     "15% increased Spell Damage\n15% increased Critical Hit Chance for Spells"
@@ -85,8 +85,9 @@ def test_최적화가_소켓을_채택하면_주얼이_스펙에_편입된다(gr
         spec,
         graph,
         obj,
-        # 반경 1 후보는 둘: Raw Power(실측 17.5)·소켓+주얼(실측 14.6) — 여유 2면 둘 다 채택
-        point_budget=base_points + 2,
+        # 1.0.0 반경 1은 1포인트 양수 후보 3개: 51184(17.5), 28975(16.0),
+        # 소켓+주얼(17.3). 여유 3이면 순위와 관계없이 소켓까지 채택한다.
+        point_budget=base_points + 3,
         candidate_radius=1,
         jewel_templates=(_JEWEL_TMPL,),
     )

@@ -95,16 +95,40 @@ for _, name in ipairs(PURE) do
   end
 end
 
+-- LuaJIT's io.popen uses the host command interpreter. POSIX runners have
+-- `ls`, while a Windows LuaJIT started by Python uses cmd.exe even when the
+-- executable was installed by MSYS2. Keep enumeration in one helper, sort
+-- the returned paths in Lua, and always return loadfile-compatible paths.
+local function list_lua_files(dir)
+  local windows = package.config:sub(1, 1) == "\\"
+  local command
+  if windows then
+    local cmd_dir = dir:gsub("/", "\\")
+    command = 'dir /b /a-d "' .. cmd_dir .. '\\*.lua" 2>nul'
+  else
+    command = 'ls "' .. dir .. '"/*.lua 2>/dev/null'
+  end
+
+  local pipe = assert(io.popen(command))
+  local paths = {}
+  for path in pipe:lines() do
+    -- `dir /b` emits leaf names; POSIX `ls <dir>/*.lua` emits full paths.
+    paths[#paths + 1] = windows and (dir .. "/" .. path) or path
+  end
+  pipe:close()
+  table.sort(paths)
+  return paths
+end
+
 -- ── 1b) Bases/*.lua — vararg 주입형 (`local itemBases = ...`) ──────
 -- 파일마다 같은 테이블을 넘겨 하나로 모은다. 파일명 = 분류(mace, helmet…)는
 -- 항목별 _base_file 로 보존한다 (PoB type 필드와 별개의 수집 계보).
 local bases_out, bases_loaded, bases_failed = {}, 0, {}
 local base_dir = pob_src .. "/Data/Bases"
-local bp = io.popen('ls "' .. base_dir .. '"/*.lua 2>/dev/null')
-for path in bp:lines() do
+for _, path in ipairs(list_lua_files(base_dir)) do
   local chunk, err = loadfile(path)
   if chunk then
-    local file_key = path:match("([^/]+)%.lua$")
+    local file_key = path:match("([^/\\]+)%.lua$")
     -- ⚠ 같은 이름에 **여러 번 대입**하는 베이스가 있다 (백로그 #32). 평범한 테이블에
     -- 받으면 나중 것이 앞의 것을 덮는데, 셋은 인게임에서 **다른 아이템**이다:
     -- `Runemastered Runic Fork`는 추가 발사체 / 마나 재생 / 룬 수호로 갈린다.
@@ -129,7 +153,14 @@ for path in bp:lines() do
         store[key] = value
       end,
     })
-    local ok, e = pcall(chunk, sink)
+    -- PoB 0.25.0 (game 1.0) changed generated base files from a direct
+    -- vararg loader to a factory: `return function(itemBases) ... end`.
+    -- Older snapshots still execute the assignments directly, so accept
+    -- both shapes without weakening the duplicate-assignment proxy above.
+    local ok, returned = pcall(chunk, sink)
+    if ok and type(returned) == "function" then
+      ok, returned = pcall(returned, sink)
+    end
     if ok then
       for name, base in pairs(store) do
         base._base_file = file_key
@@ -137,16 +168,46 @@ for path in bp:lines() do
       end
       bases_loaded = bases_loaded + 1
     else
-      bases_failed[#bases_failed + 1] = path .. ": " .. tostring(e)
+      bases_failed[#bases_failed + 1] = path .. ": " .. tostring(returned)
     end
   else
     bases_failed[#bases_failed + 1] = path .. ": " .. tostring(err)
   end
 end
-bp:close()
 write_json(out_dir .. "/bases.json", bases_out)
 print(string.format("bases files loaded=%d failed=%d", bases_loaded, #bases_failed))
 for _, f in ipairs(bases_failed) do print("  FAIL " .. f) end
+
+-- ── 1c) Latest passive tree ────────────────────────────────────────
+-- PoB 0.25.0 (game 1.0) stopped shipping TreeData/<version>/tree.json;
+-- tree.lua is now the immutable generated source.  Resolve the version from
+-- GameVersions.lua and serialize the returned table into the raw snapshot so
+-- the ingest pipeline keeps consuming JSON without mutating the PoB clone.
+local versions_path = pob_src .. "/GameVersions.lua"
+local versions_chunk = loadfile(versions_path)
+if versions_chunk then
+  local ok, version_err = pcall(versions_chunk)
+  if ok and type(latestTreeVersion) == "string" then
+    local tree_path = pob_src .. "/TreeData/" .. latestTreeVersion .. "/tree.lua"
+    local tree_chunk, tree_err = loadfile(tree_path)
+    if tree_chunk then
+      local tree_ok, tree_data = pcall(tree_chunk)
+      if tree_ok and type(tree_data) == "table" then
+        write_json(out_dir .. "/tree.json", tree_data)
+        write_json(out_dir .. "/tree-version.json", { version = latestTreeVersion })
+      else
+        print("skip latest tree (실행 실패: " .. tostring(tree_data) .. ")")
+      end
+    else
+      print("skip latest tree (" .. tostring(tree_err) .. ")")
+    end
+  else
+    print("skip latest tree (버전 로드 실패: " .. tostring(version_err) .. ")")
+  end
+else
+  -- Minimal fixture snapshots do not need to carry GameVersions.lua.
+  print("skip latest tree (GameVersions.lua 없음)")
+end
 
 -- ── 2) Skills/*.lua — 경량 스텁 주입 로드 ──────────────────────
 -- 파일 서명: local skills, mod, flag, skill = ...  + 전역 SkillType/ModFlag 등 참조
@@ -180,25 +241,31 @@ local stub_env = {
 
 local skills_out, loaded, failed = {}, 0, {}
 local sk_dir = pob_src .. "/Data/Skills"
-local p = io.popen('ls "' .. sk_dir .. '"/*.lua 2>/dev/null')
-for path in p:lines() do
+for _, path in ipairs(list_lua_files(sk_dir)) do
   local chunk, err = loadfile(path)
   if chunk then
     setfenv(chunk, setmetatable(stub_env, { __index = _G }))
     local skills = {}
-    local ok, e = pcall(chunk, skills, make_capture("mod"), make_capture("flag"), make_capture("skill"))
+    local mod_capture = make_capture("mod")
+    local flag_capture = make_capture("flag")
+    local skill_capture = make_capture("skill")
+    local ok, returned = pcall(chunk, skills, mod_capture, flag_capture, skill_capture)
+    -- PoB 0.25.0 wraps generated skill files in a returned factory, just
+    -- like Bases/*.lua. Older snapshots populate the table directly.
+    if ok and type(returned) == "function" then
+      ok, returned = pcall(returned, skills, mod_capture, flag_capture, skill_capture)
+    end
     if ok then
-      local file_key = path:match("([^/]+)%.lua$")
+      local file_key = path:match("([^/\\]+)%.lua$")
       skills_out[file_key] = skills
       loaded = loaded + 1
     else
-      failed[#failed + 1] = path .. ": " .. tostring(e)
+      failed[#failed + 1] = path .. ": " .. tostring(returned)
     end
   else
     failed[#failed + 1] = path .. ": " .. tostring(err)
   end
 end
-p:close()
 
 write_json(out_dir .. "/skills.json", skills_out)
 print(string.format("skills files loaded=%d failed=%d", loaded, #failed))

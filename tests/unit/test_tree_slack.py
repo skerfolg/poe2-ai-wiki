@@ -55,7 +55,7 @@ def test_radius_jewels_are_guarded_as_a_bundle(graph: TreeGraph) -> None:
         }
     ]
     guarded = radius_bundles(graph, jewels)
-    assert len(guarded) >= 10, "반경 안 노터블을 못 모았다 — 묶음 보호가 무력하다"
+    assert len(guarded) >= 9, "1.0 반경 안 노터블을 못 모았다 — 묶음 보호가 무력하다"
     assert all(graph.nodes[n].kind == "notable" for n in guarded)
 
 

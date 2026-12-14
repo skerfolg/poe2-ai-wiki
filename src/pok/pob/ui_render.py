@@ -74,7 +74,11 @@ def render_item(
             or any(c in name for c in "\r\n\0")
         ):
             raise ValueError("Item name must be a single bounded line")
-        lines = ["Rarity: RARE" if kind == "rare" else "Rarity: NORMAL", name, entry["id"]]
+        lines = [
+            "Rarity: RARE" if kind == "rare" else "Rarity: NORMAL",
+            name,
+            entry["name"],
+        ]
         if kind == "rare":
             lines.append("Crafted: true")
         if quality is not None:

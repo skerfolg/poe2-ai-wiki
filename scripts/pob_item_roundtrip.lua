@@ -44,7 +44,7 @@ local label, lines = nil, {}
 local function flush()
   if not label then return end
   local raw = table.concat(lines, "\n")
-  local ok, item = pcall(function() return new("Item", raw) end)
+  local ok, item = pcall(function() return new("Item"):Item(raw) end)
   if not ok or not item then
     print(string.format("POK_ERR_ITEM:%s\t%s", escape(label), escape(item)))
   else
@@ -58,7 +58,7 @@ local function flush()
     -- "크래프트 아이템의 정본은 모드 id"라고 말하는 것이다. 그래서 `Crafted: true`인
     -- 명세에만 건다. 안 그러면 손기입 아이템의 문구를 우리가 날린다(§0 ⑤).
     if item.Craft and raw:match("Crafted:%s*true") then
-      local okCraft, why = pcall(function() craftItem(item) end)
+      local okCraft, why = pcall(function() craftItem(item, raw) end)
       if not okCraft then
         print(string.format("POK_ERR_ITEM:%s\t%s", escape(label), escape(why)))
         label, lines = nil, {}

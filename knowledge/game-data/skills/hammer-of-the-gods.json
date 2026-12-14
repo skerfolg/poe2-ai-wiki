@@ -18,29 +18,29 @@
       "physical"
     ],
     "cost_resource": "mana",
-    "description": "Build Glory by Heavy Stunning enemies. When you have maximum Glory you may entreat the Ancestors to crush your enemies, manifesting a massive hammer that falls from the sky onto your target, Slamming into the ground after a short duration and dealing immense damage based on your weapon.",
+    "description": "Build Glory by Heavy Stunning enemies. When you have maximum Glory you may entreat the Ancestors to crush your enemies, manifesting a massive hammer that falls from the sky onto your target, Slamming into the ground after a short delay and dealing immense damage based on your weapon.",
     "tier": 13,
     "cost": [
       {
         "resource": "Mana",
-        "min": 10.0,
+        "min": 41.0,
         "max": 73.0,
-        "at_level_1": 10.0,
+        "at_level_1": 41.0,
         "at_max_level": 73.0
       }
     ],
     "stats": [
-      "Generates 100% of Monster Power as Glory for",
-      "this Skill on Heavy Stunning an enemy",
       "Requires 20 Glory to use",
+      "This skill generates 100% of Monster Power as Glory when you Heavy Stun a target",
       "Can't be Evaded",
       "While Dual Wielding, both weapons hit with 30% less damage",
+      "Both weapons Hit separately while Dual Wielding",
       "Impact radius is 2.4 metres",
-      "Hammerfall duration is 2.5 seconds"
+      "Hammerfall delay is 2.5 seconds"
     ],
     "quality_stats": [
       "+(0 — 0.4) metres to impact radius",
-      "(0 — 50)% chance to not consume Glory"
+      "Skills have a (0 — 20)% chance to not consume Glory"
     ],
     "cooldown_s": 0.0,
     "source": "gem",
@@ -75,32 +75,29 @@
           ]
         }
       ]
-    }
+    },
+    "granted_by": [
+      "Uncut Skill Gem (Level 13)"
+    ]
   },
   "verification": "GAME_DATA",
   "sources": [
     {
       "src": "poe2db",
       "ref": "https://poe2db.tw/us/Hammer_of_the_Gods",
-      "patch": "0.5.4b"
+      "patch": "1.0.0"
     },
     {
       "src": "pob",
       "ref": "Metadata/Items/Gems/SkillGemHammerOfTheGods",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
-    },
-    {
-      "src": "pob",
-      "ref": "Data/Skills (skillTypes·statSets·require/exclude·fromItem)",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
+      "patch": "1.0.0",
+      "pob": "9a094f80853e72e5ca4a71530363dd5ea478dcb0"
     },
     {
       "src": "pob",
       "ref": "Data/Skills (skillTypes·statSets·require/exclude·fromItem·weaponTypes)",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
+      "patch": "1.0.0",
+      "pob": "9a094f80853e72e5ca4a71530363dd5ea478dcb0"
     }
   ],
   "relations": [

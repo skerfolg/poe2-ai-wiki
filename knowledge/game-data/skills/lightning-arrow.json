@@ -35,8 +35,7 @@
       "Beam targeting radius is 3.2 metres",
       "Fires beams at up to (2 — 4) additional Enemies near the target",
       "Converts 100% of Physical damage to Lightning damage",
-      "Chains 2 times",
-      "Fires beams at up to additional Enemies near the target"
+      "Chains 2 times"
     ],
     "quality_stats": [
       "(0 — 40)% more chance to Shock",
@@ -56,7 +55,10 @@
       "projectile uses contact direction [1]",
       "projectile uses contact position [1]",
       "should use additive aiming animation [1]",
-      "skill lightning rod burst delay ms override on damaging lightning rod [100]"
+      "skill lightning rod burst delay ms override on damaging lightning rod [100]",
+      "active skill base area of effect radius [32]",
+      "is source of chaining lightning damage [1]",
+      "quality display lightning arrow is gem [1]"
     ],
     "pob": {
       "gem_id": "Metadata/Items/Gems/SkillGemLightningArrow",
@@ -90,32 +92,29 @@
           ]
         }
       ]
-    }
+    },
+    "granted_by": [
+      "Uncut Skill Gem (Level 1)"
+    ]
   },
   "verification": "GAME_DATA",
   "sources": [
     {
       "src": "poe2db",
       "ref": "https://poe2db.tw/us/Lightning_Arrow",
-      "patch": "0.5.4b"
+      "patch": "1.0.0"
     },
     {
       "src": "pob",
       "ref": "Metadata/Items/Gems/SkillGemLightningArrow",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
-    },
-    {
-      "src": "pob",
-      "ref": "Data/Skills (skillTypes·statSets·require/exclude·fromItem)",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
+      "patch": "1.0.0",
+      "pob": "9a094f80853e72e5ca4a71530363dd5ea478dcb0"
     },
     {
       "src": "pob",
       "ref": "Data/Skills (skillTypes·statSets·require/exclude·fromItem·weaponTypes)",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
+      "patch": "1.0.0",
+      "pob": "9a094f80853e72e5ca4a71530363dd5ea478dcb0"
     }
   ],
   "conditions": [

@@ -122,14 +122,15 @@ def test_묶음_금지를_버리지_않는다(store: Store) -> None:
 
     「비-타입 금지(`Deal no Spell/Melee`)는 뺀다」는 규칙이 **「묶음 금지도 뺀다」로 새어
     나갔다**. `Elemental`은 타입이 아니지만 **펴면 타입이다**. 그 새어나감 때문에
-    Brutality I~III가 **카오스만** 죽이는 것으로 보고됐다 — 실제로는 화염·냉기·번개도
-    죽인다. 정본 7건이 통째로 축 밖이었고 적대 짝이 679 → **1,994**로 바뀌었다.
+    이 구문을 유지하는 1.0 담체는 Brutality III다. I·II는 추가 물리 피해 +
+    `50% less Elemental`로 바뀌어 **금지**가 아니므로, 구버전 이름을 고정하면 새 규칙을
+    스냅샷 회귀로 오판한다.
     """
     assert DAMAGE_GROUPS["Elemental"] == ("Fire", "Cold", "Lightning")
     bans = {b.carrier_id: b for b in scan_prohibitions(store) if b.subject == "Elemental"}
     assert bans, "묶음 금지가 다시 사라졌다"
 
-    brutality = [b for b in scan_prohibitions(store) if b.carrier_id == "support.brutality-i"]
+    brutality = [b for b in scan_prohibitions(store) if b.carrier_id == "support.brutality-iii"]
     killed = {t for b in brutality for t in b.killed_types}
     assert killed == {"Fire", "Cold", "Lightning", "Chaos"}, (
         f"Brutality가 죽이는 축이 틀렸다: {killed}"
@@ -157,7 +158,7 @@ def test_출고_경로에도_묶음_누수가_없다(store: Store) -> None:
     하나만 고치면 실물 경로가 조용히 침묵한다).
     """
     spec = {
-        "skills": [{"gems": [{"name": "Brutality I"}]}],
+        "skills": [{"gems": [{"name": "Brutality III"}]}],
         "items": [{"text": "Gain 20% of Physical Damage as Extra Cold Damage"}],
     }
     kills = {r["kills"] for r in report_for_spec(store, spec)}

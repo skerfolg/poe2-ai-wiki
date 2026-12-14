@@ -14,6 +14,7 @@ PoB 델타 실측(deltas.py)의 몫 (BLUEPRINT §10.3 분리 원칙).
 from __future__ import annotations
 
 import collections
+import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -116,7 +117,15 @@ class TreeGraph:
         from pok.kb.store import load as store_load
 
         # 샤드만 읽으면 시드 승격된 큐레이션 Passive(개별 JSON)가 빠진다 — store로 전량
-        kb = store_load(knowledge.parent if knowledge.name == "knowledge" else knowledge)
+        root = knowledge.parent if knowledge.name == "knowledge" else knowledge
+        knowledge_root = knowledge if knowledge.name == "knowledge" else knowledge / "knowledge"
+        kb = store_load(root)
+        manifest_path = knowledge_root / "ingest" / "manifest.json"
+        active_patch: str | None = None
+        if manifest_path.is_file():
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if isinstance(manifest, dict) and manifest.get("patch"):
+                active_patch = str(manifest["patch"])
         self.nodes: dict[int, TreeNode] = {}
         raw_conn: dict[int, list[int]] = {}
         # 표기 → 실명. 빌드 스펙은 코드("Witch1")를 들고 `unlock_constraint`는
@@ -125,6 +134,18 @@ class TreeGraph:
         for r in kb.records.values():
             d = r.raw.get("data", {})
             if r.type != "Passive" or "node_id" not in d:
+                continue
+            # Ingest deliberately preserves old-only deletion candidates, and
+            # 1.0 reuses some of their numeric node IDs at new positions. They
+            # remain canonical/searchable records but must not overwrite the
+            # active calculation graph. Records without a patch annotation are
+            # durable curated entries and remain eligible.
+            source_patches = {
+                str(source["patch"])
+                for source in r.raw.get("sources", [])
+                if isinstance(source, dict) and source.get("patch")
+            }
+            if active_patch is not None and source_patches and active_patch not in source_patches:
                 continue
             code = d.get("ascendancy")
             names = d.get("ascendancy_name") or {}
@@ -269,9 +290,10 @@ class TreeGraph:
 
         1. **선택 시 부여** — 블러드 메이지의 혈액술, 키타바의 장인의 역작
            (`GRANTED_ASCENDANCY_NODES`).
-        2. **관문의 무료 하위** — 자각몽(효과 0개)을 찍으면 「마나/힘/생명력의 선택」
-           중 하나가 딸려 온다. 젬링의 마석 이식도 같다. 관문은 **자체 효과가 없다**는
-           것으로 알아본다 — 이름 규칙은 전직마다 달라 못 쓴다.
+        2. **관문의 무료 하위** — 젠링의 마석 이식처럼 효과 없는 노터블을
+           찍으면 이웃 선택 하나가 딸려 온다. 관문은 **자체 효과가 없다**는 것으로
+           알아본다 — 이름 규칙은 전직마다 달라 못 쓴다. 1.0의 자각몽은
+           실제 효과를 갖고 구 패치의 Choice 노드도 제거돼 이 분류가 아니다.
         3. **조건부 개방** — 스피릿 워커의 신성한 합일. 선행 3개(혈기 쇄도·원시 하사품·
            야생 보호자)를 찍으면 무료로 열린다. KB가 `requires_nodes`로 이미 들고 있고,
            **전직 노드 중 선행조건을 가진 것은 이것뿐**이라 일반 트리(2건)를 안 건드린다.

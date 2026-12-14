@@ -119,13 +119,15 @@ def test_spec_alone_reproduces_the_users_own_item() -> None:
     )
     built = build_items({"tiara": spec})["tiara"].splitlines()
     # 사용자 정본과 **값까지** 같아야 한다 (직접 쓴 파일에서 그대로 옮긴 문구들)
-    for line in (
+    for expected in (
         "+73 to maximum Energy Shield",
         "+174 to maximum Life",
         "34% increased Critical Hit Chance",
         "+45% to Cold Resistance",
     ):
-        assert line in built, f"{line!r}가 없다 — 명세→문구 생성이 깨졌다"
+        assert any(line.endswith(expected) for line in built), (
+            f"{expected!r}가 없다 — 명세→문구 생성이 깨졌다"
+        )
     # 우리가 안 쓴 것도 PoB가 채운다: 방어값·빈 칸·선언
     assert any(ln.startswith("Energy Shield:") for ln in built), built
     assert "Prefix: None" in built, "빈 접사 칸도 PoB가 쓴다"
@@ -158,11 +160,11 @@ def test_custom_mods_survive_and_are_told_apart() -> None:
     assert "{custom}+7% to Fire Spell Critical Hit Chance" in built, built
 
 
-def test_catalyst_scales_exactly_like_the_users_file() -> None:
-    """촉매가 접사 수치를 올린다 — `Craft()`의 `getCatalystScalar`(#34 C).
+def test_catalyst_metadata_survives_the_1_0_canonical_render() -> None:
+    """PoB 0.25.0 keeps base rolls in BuildRaw and applies catalyst quality while parsing.
 
-    사용자 정본에 같은 목걸이가 촉매 20/40 두 벌 있어 대조가 된다:
-    20 → `36% increased Spell Damage`·`+3 to Level` / 40 → `42%`·`+4`.
+    The canonical item text must therefore preserve the catalyst identity and quality without
+    baking its scalar into the displayed affix value a second time.
     """
     from pok.pob.roundtrip import build_items
 
@@ -177,10 +179,12 @@ def test_catalyst_scales_exactly_like_the_users_file() -> None:
         "LevelReq: 61",
     ]
     built = build_items({str(q): "\n".join([*base, f"CatalystQuality: {q}"]) for q in (20, 40)})
-    assert "36% increased Spell Damage" in built["20"], built["20"]
-    assert "+3 to Level of all Spell Skills" in built["20"]
-    assert "42% increased Spell Damage" in built["40"], built["40"]
-    assert "+4 to Level of all Spell Skills" in built["40"]
+    for quality in (20, 40):
+        rendered = built[str(quality)]
+        assert "Catalyst: Sibilant" in rendered
+        assert f"CatalystQuality: {quality}" in rendered
+        assert "{prefix}30% increased Spell Damage" in rendered
+        assert "{suffix}+3 to Level of all Spell Skills" in rendered
 
 
 def test_the_checker_accepts_its_own_generated_item() -> None:

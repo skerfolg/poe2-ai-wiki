@@ -33,12 +33,12 @@
     {
       "src": "poe2db",
       "ref": "https://poe2db.tw/us/passive-skill-tree/#44017",
-      "patch": "0.5.4b"
+      "patch": "1.0.0"
     },
     {
       "src": "pob",
-      "ref": "TreeData/0_5 node 44017",
-      "patch": "0.5.4b"
+      "ref": "TreeData/1_0 node 44017",
+      "patch": "1.0.0"
     }
   ],
   "notes": "명중 100% / 치명타 불가"

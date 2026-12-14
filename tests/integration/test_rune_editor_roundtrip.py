@@ -95,14 +95,14 @@ end
 for name, raw in pairs(items) do
     local states = {}
     results[name] = states
-    local item = new('Item', raw)
+    local item = new('Item'):Item(raw)
     build.itemsTab:SetDisplayItem(item)
     states.initial = snapshot(item)
     for pass = 1, 3 do
         local dropdown = build.itemsTab.controls.displayItemRune1
         dropdown.selFunc(dropdown.selIndex, dropdown.list[dropdown.selIndex])
         states['edited'..pass] = snapshot(item)
-        item = new('Item', item:BuildRaw())
+        item = new('Item'):Item(item:BuildRaw())
         local ok, why = pcall(function() build.itemsTab:SetDisplayItem(item) end)
         if not ok then
             states.failure = tostring(why)

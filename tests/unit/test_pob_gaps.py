@@ -97,7 +97,7 @@ def test_clean_jewel_mod_carries_only_its_own_lines() -> None:
 
     data = get_entry("modifier.jewelspellcriticalchance", fields=["data"])["data"]
     assert data["texts"] == ["(5-15)% increased Critical Hit Chance for Spells"]
-    assert data["texts_ko"] == ["주문 치명타 명중 확률 (5-15) % 증가"], "자기 줄 하나뿐"
+    assert "texts_ko" not in data, "1.0 poe2db에 대응 범위가 없으면 구버전 번역을 붙이지 않는다"
     assert "pob_modeling" not in data, "반경 부여는 PoB가 파싱한다 (ModParser.lua:7041)"
 
 

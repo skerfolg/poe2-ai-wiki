@@ -42,8 +42,11 @@ _GROUPS_US = (
 # kr 페이지는 분류만 한글화됨 ("Weapon 고유 /88")
 _GROUPS_KR = (
     ("Weapon 고유", "weapon"),
+    ("무기 고유", "weapon"),
     ("Armour 고유", "armour"),
+    ("방어도 고유", "armour"),
     ("Other 고유", "other"),
+    ("기타 고유", "other"),
     ("Cultivated Uniques", "cultivated"),
 )
 
@@ -104,8 +107,11 @@ class PageUnique:
     name: str
     base_type: str
     class_group: str
+    slug: str | None = None
     requires: str | None = None
     mods: list[str] = field(default_factory=list)
+    implicits: list[str] = field(default_factory=list)
+    explicits: list[str] = field(default_factory=list)
 
 
 def fetch_pages(raw_dir: Path, client: httpx.Client | None = None) -> dict[str, Any]:
@@ -132,6 +138,49 @@ def fetch_pages(raw_dir: Path, client: httpx.Client | None = None) -> dict[str, 
         if own:
             c.close()
     return saved
+
+
+def fetch_detail_pages(
+    raw_dir: Path, pob_dir: Path, client: httpx.Client | None = None
+) -> dict[str, Any]:
+    """Fetch bilingual detail pages for list entries absent from PoB.
+
+    PoB-backed uniques use PoB's exact calculable text. Page-only uniques need
+    element-wise detail parsing because the listing's inline markup fragments
+    modifier lines. The listing href is the URL authority (names containing
+    apostrophes do not always map mechanically to their poe2db slug).
+    """
+    src = raw_dir / "uniques"
+    us = parse_page((src / "us.html").read_text(encoding="utf-8"))
+    pob_names = {item.name for item in parse_pob_uniques(pob_dir)}
+    targets = {
+        item.name: item.slug for item in us if item.name not in pob_names and item.slug is not None
+    }
+    detail = src / "detail"
+    detail.mkdir(parents=True, exist_ok=True)
+    own = client is None
+    c = client or httpx.Client(
+        headers={"User-Agent": USER_AGENT}, timeout=60, follow_redirects=True
+    )
+    fetched = 0
+    skipped = 0
+    try:
+        for name, slug in sorted(targets.items()):
+            filename = name.replace(" ", "_")
+            for lang in LANGS:
+                dst = detail / f"{lang}_{filename}.html"
+                if dst.exists():
+                    skipped += 1
+                    continue
+                response = c.get(f"https://poe2db.tw/{lang}/{slug}")
+                response.raise_for_status()
+                dst.write_bytes(response.content)
+                fetched += 1
+                time.sleep(1.0)
+    finally:
+        if own:
+            c.close()
+    return {"targets": len(targets), "fetched": fetched, "skipped": skipped}
 
 
 def parse_page(html: str, kr: bool = False) -> list[PageUnique]:
@@ -161,6 +210,8 @@ def parse_page(html: str, kr: bool = False) -> list[PageUnique]:
             ]
             if len(lines) < 2:
                 continue
+            link = col.select_one("a.UniqueItem[href]")
+            slug = str(link.get("href") or "").rstrip("/").rsplit("/", 1)[-1] if link else None
             # 재배(cultivated) 카드는 **베이스타입 줄이 없다** — 이름 다음이 바로 모드다.
             # 예전엔 lines[1]("(100" 같은 모드 조각)을 베이스로 잡아 48건 전부 오염됐다.
             # 베이스는 동명 일반판에서 승계한다(process()).
@@ -178,13 +229,18 @@ def parse_page(html: str, kr: bool = False) -> list[PageUnique]:
                     idx += 1
                 requires = ", ".join(req_parts) or None
                 rest = rest[idx:]
+            implicits = [line for el in col.select("div.implicitMod") for line in _mod_lines(el)]
+            explicits = [line for el in col.select("div.explicitMod") for line in _mod_lines(el)]
             out.append(
                 PageUnique(
                     name=name,
                     base_type=base_type,
                     class_group=group,
+                    slug=slug,
                     requires=requires,
-                    mods=rest,
+                    mods=[*implicits, *explicits] if implicits or explicits else rest,
+                    implicits=implicits,
+                    explicits=explicits,
                 )
             )
     return out
@@ -246,25 +302,40 @@ def process(raw_dir: Path, pob_dir: Path, out_dir: Path) -> dict[str, Any]:
     kr = parse_page((src / "kr.html").read_text(encoding="utf-8"), kr=True)
     pob = {i.name: i for i in parse_pob_uniques(pob_dir)}
 
-    # 한국어: 같은 카드·같은 순서로 **위치 대응** (개수 일치 시에만).
-    # 이름으로 짝지으면 재배판이 동명 일반판을 덮어쓴다 (0.5.4b: 48건).
-    aligned = len(us) == len(kr)
+    # 한국어: 1.0 페이지는 언어별 목록 수가 다를 수 있다(실측: kr에
+    # Reins_of_the_Lord 1건 추가). 실제 href slug + class_group으로 대응하면
+    # 동명 재배판 48건도 일반판을 덮어쓰지 않는다. 축약 테스트 픽스처처럼 href가
+    # 없는 구형 입력만 기존 위치 대응을 사용한다.
+    stable_keys = all(item.slug is not None for item in [*us, *kr])
+    us_keys = {(item.slug, item.class_group) for item in us}
+    kr_by_key = {(item.slug, item.class_group): item for item in kr}
+    aligned = us_keys <= kr_by_key.keys() if stable_keys else len(us) == len(kr)
+    kr_only = sorted(
+        f"{slug}:{group}" for slug, group in kr_by_key.keys() - us_keys if slug is not None
+    )
 
     # 재배판은 베이스타입 줄이 없다 → 동명 일반판에서 승계
     base_of = {u.name: u.base_type for u in us if u.class_group != "cultivated" and u.base_type}
     base_ko_of: dict[str, str] = {}
     if aligned:
+        pairs = (
+            ((u, kr_by_key[(u.slug, u.class_group)]) for u in us)
+            if stable_keys
+            else zip(us, kr, strict=True)
+        )
         base_ko_of = {
-            u.name: k.base_type
-            for u, k in zip(us, kr, strict=True)
-            if u.class_group != "cultivated" and k.base_type
+            u.name: k.base_type for u, k in pairs if u.class_group != "cultivated" and k.base_type
         }
     unresolved_base: list[str] = []
 
     items: list[dict[str, Any]] = []
     for idx, u in enumerate(us):
         p = pob.get(u.name)
-        k = kr[idx] if aligned else None
+        k = (
+            kr_by_key.get((u.slug, u.class_group))
+            if stable_keys
+            else (kr[idx] if aligned else None)
+        )
         base_type = u.base_type or base_of.get(u.name, "")
         base_type_ko = (k.base_type if k else None) or base_ko_of.get(u.name)
         if not base_type:
@@ -281,8 +352,8 @@ def process(raw_dir: Path, pob_dir: Path, out_dir: Path) -> dict[str, Any]:
                 # 모드 값은 PoB(계산 소스, D8) 우선, 없으면 페이지 텍스트
                 # 한국어 모드 텍스트는 페이지에서 조각으로 쪼개져 나와 의미 단위 복원이
                 # 불가능하다 → 수집하지 않는다 (서술 트랙 ⑤에서 별도 처리)
-                "implicits": p.implicits if p else [],
-                "explicits": p.explicits if p else u.mods,
+                "implicits": p.implicits if p else u.implicits,
+                "explicits": p.explicits if p else (u.explicits or u.mods),
                 "variants": p.variants if p else [],
                 "mod_tags": p.mod_tags if p else [],
                 "in_pob": p is not None,
@@ -331,6 +402,7 @@ def process(raw_dir: Path, pob_dir: Path, out_dir: Path) -> dict[str, Any]:
         "page_items": len(us),
         "kr_items": len(kr),
         "kr_aligned": aligned,
+        "kr_only": kr_only,
         "cultivated_base_inherited": sum(
             1 for u in us if u.class_group == "cultivated" and base_of.get(u.name)
         ),
@@ -467,12 +539,29 @@ def merge(out_dir: Path, knowledge: Path, patch: str) -> dict[str, Any]:
         records.append(rec)
 
     dst = knowledge / "game-data" / "uniques"
+    shard = dst / "uniques.ndjson"
+    old_records: dict[str, dict[str, Any]] = {}
+    if shard.exists():
+        old_records = {
+            str(record["id"]): record
+            for line in shard.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+            for record in [json.loads(line)]
+        }
+    new_ids = {str(record["id"]) for record in records}
+    snapshot_written = len(records)
+    deletion_candidates = set(old_records) - new_ids
+    records.extend(old_records[rid] for rid in sorted(deletion_candidates))
     # 쓰기는 store 단일 경로로 (B-6): 원자적 + 근거 없는 레코드 감소 거부
-    write_shard(dst / "uniques.ndjson", records, root=knowledge.parent, validate=False)
+    # 현 스냅샷 미등재만으로 게임 제거를 단정하지 않는다. 특히 과거 UsageProfile이
+    # 참조하는 유니크를 지우면 KB 전체 참조 무결성이 깨진다. 원장 판정 전까지 보존한다.
+    write_shard(shard, records, root=knowledge.parent, validate=False)
     after = store_load(knowledge.parent)
     return {
-        "written": len(records),
+        "written": snapshot_written,
+        "preserved_deletion_candidates": len(deletion_candidates),
         "human_verdicts_kept": kept_verdicts,  # 사람 판정 라벨 유지분 (재실행이 덮지 않았다)
+        "deletion_candidates": sorted(deletion_candidates),
         "kb_total": len(after.records),
     }
 

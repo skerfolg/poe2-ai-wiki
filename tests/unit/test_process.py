@@ -21,6 +21,7 @@ def _detail_html(name: str, *, acquisition: bool, tags: str = "Spell , Fire") ->
     <meta property="og:description" content="{name} 설명."></head><body>
     <span class="typeLine">{name}</span>
     <span class="Stats">{tags} Tier: 7</span>
+    <div class="Stats"><span class="explicitMod">engine knob [7]</span></div>
     {from_card}
     <div class="card"><div class="card-header">Level Effect /40</div></div>
     </body></html>
@@ -118,6 +119,7 @@ def test_process_end_to_end(tmp_path: Path) -> None:
     items = json.loads((tmp_path / "out/intermediate.json").read_text(encoding="utf-8"))
     spark = next(i for i in items if i["slug"] == "Spark")
     assert spark["name_ko"] == "스파크"
+    assert spark["engine_stats"] == ["engine knob [7]"]
     assert sorted(spark["categories"]) == ["skill-gems", "spirit-gems"]
     assert (raw / "report.json").exists(), "리포트 = 데이터 repo 증거"
 
@@ -165,3 +167,132 @@ def test_report_flags_gem_without_acquisition_route(tmp_path: Path) -> None:
     acq = report["verification"]["8_acquisition_coverage"][0]
     assert (acq["total"], acq["coverage"]) == (1, 0.0), "혈통 서포트는 수록되나 From 카드가 없다"
     assert acq["missing"]["sample"] == [{"key": "ahn's citadel", "name": "Ahn's Citadel"}]
+
+
+def test_new_patch_acquisition_revives_old_exclusion(tmp_path: Path) -> None:
+    """0.5 제외 원장은 1.0 획득 카드를 삼키지 않고 부활 후보를 강제 보고한다."""
+    raw = tmp_path / "raw"
+    (raw / "poe2db" / "us").mkdir(parents=True)
+    (raw / "pob").mkdir(parents=True)
+    (raw / "fetch-plan.json").write_text(
+        json.dumps(
+            {
+                "patch": "1.0.0",
+                "categories": {
+                    "support-gems": {
+                        "listed_count": 2,
+                        "planned_count": 2,
+                        "items": ["Old_Unobtainable", "Old_Superseded"],
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    for slug, name in (
+        ("Old_Unobtainable", "Old Unobtainable"),
+        ("Old_Superseded", "Old Superseded"),
+    ):
+        (raw / "poe2db" / "us" / f"{slug}.html").write_text(
+            _detail_html(name, acquisition=True), encoding="utf-8"
+        )
+    (raw / "pob" / "gems.json").write_text(
+        json.dumps(
+            {
+                "Metadata/OldUnobtainable": {
+                    "name": "Old Unobtainable",
+                    "gemType": "Support",
+                },
+                "Metadata/OldSuperseded": {
+                    "name": "Old Superseded",
+                    "gemType": "Support",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    knowledge = tmp_path / "knowledge"
+    (knowledge / "ingest").mkdir(parents=True)
+    (knowledge / "ingest" / "exclusions.json").write_text(
+        json.dumps(
+            {
+                "superseded": [
+                    {"slug": "Old_Superseded", "merged_into": "Replacement", "patch": "0.5.4b"}
+                ],
+                "unobtainable_gems": [{"patch": "0.5.4b", "slugs": ["Old_Unobtainable"]}],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    report = process_patch(raw, tmp_path / "out", knowledge=knowledge)
+
+    assert report["totals"][IMPLEMENTED] == 2
+    assert report["excluded_superseded"] == []
+    assert report["excluded_unobtainable"] == []
+    assert report["revived_rulings"] == {
+        "superseded_with_acquisition": ["Old_Superseded"],
+        "unobtainable_with_acquisition": ["Old_Unobtainable"],
+    }
+
+
+def test_rank_one_name_drift_is_matched_but_higher_ranks_are_not_guessed(
+    tmp_path: Path,
+) -> None:
+    """1.0 sources disagree about the rank-I suffix in both directions."""
+    raw = tmp_path / "raw"
+    (raw / "poe2db" / "us").mkdir(parents=True)
+    (raw / "pob").mkdir(parents=True)
+    (raw / "fetch-plan.json").write_text(
+        json.dumps(
+            {
+                "patch": "1.0.0",
+                "categories": {
+                    "support-gems": {
+                        "listed_count": 3,
+                        "planned_count": 3,
+                        "items": ["Fresh_Clip", "Durability_I", "Durability_II"],
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    for slug, name in (
+        ("Fresh_Clip", "Fresh Clip"),
+        ("Durability_I", "Durability I"),
+        ("Durability_II", "Durability II"),
+    ):
+        (raw / "poe2db" / "us" / f"{slug}.html").write_text(
+            _detail_html(name, acquisition=True), encoding="utf-8"
+        )
+    (raw / "pob" / "gems.json").write_text(
+        json.dumps(
+            {
+                "Metadata/FreshClip": {"name": "Fresh Clip I", "gemType": "Support"},
+                "Metadata/Durability": {"name": "Durability", "gemType": "Support"},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    report = process_patch(raw, tmp_path / "out")
+    items = json.loads((tmp_path / "out" / "intermediate.json").read_text(encoding="utf-8"))
+    by_name = {item["name_en"]: item for item in items}
+
+    assert by_name["Fresh Clip"]["pob_meta_id"] == "Metadata/FreshClip"
+    assert by_name["Durability I"]["pob_meta_id"] == "Metadata/Durability"
+    assert by_name["Durability II"]["verdict"] == NO_POB
+    assert report["pob_unmatched_new"] == []
+    assert report["pob_name_aliases"] == [
+        {
+            "poe2db": "Durability I",
+            "pob": "Durability",
+            "metadata_id": "Metadata/Durability",
+        },
+        {
+            "poe2db": "Fresh Clip",
+            "pob": "Fresh Clip I",
+            "metadata_id": "Metadata/FreshClip",
+        },
+    ]

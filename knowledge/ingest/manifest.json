@@ -1,8 +1,8 @@
 {
- "patch": "0.5.4b",
+ "patch": "1.0.0",
  "data_repo": "https://github.com/skerfolg/poe2-ai-wiki-data",
- "data_repo_commit": "ae31c8567b4dedb658228648071069021ebf0e8a",
- "pob_commit": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6",
+ "data_repo_commit": "3d66d7bafbef06c82d671050dbaefa73f5d277cc",
+ "pob_commit": "9a094f80853e72e5ca4a71530363dd5ea478dcb0",
  "tool": "pok.kb.ingest",
  "note": "이 값으로 knowledge/ 커밋 → 원시까지 기계적 역추적 (KB_INGEST §5)"
 }

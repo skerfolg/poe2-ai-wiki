@@ -270,7 +270,7 @@ end
 -- 별도 프로세스로 띄우면 호출마다 9.8초가 든다(실측 2026-08-09).
 -- 순서는 PoB 자신의 것이다: ParseRaw → Craft(문구·촉매) → UpdateRunes(룬) → BuildRaw.
 local function respond_item(raw)
-  local ok, item = pcall(function() return new("Item", raw) end)
+  local ok, item = pcall(function() return new("Item"):Item(raw) end)
   if not ok or not item then
     print("POK_ERR:" .. jesc(tostring(item)))
     return
@@ -278,7 +278,7 @@ local function respond_item(raw)
   -- `Craft()`는 explicitModLines를 통째로 지우고 모드 id에서 다시 만든다(L1704) —
   -- `{custom}` 없는 손기입 줄은 사라지므로 `Crafted: true`인 명세에만 건다.
   if item.Craft and raw:match("Crafted:%s*true") then
-    local okCraft, why = pcall(function() craftItem(item) end)
+    local okCraft, why = pcall(function() craftItem(item, raw) end)
     if not okCraft then
       print("POK_ERR:" .. jesc(tostring(why)))
       return

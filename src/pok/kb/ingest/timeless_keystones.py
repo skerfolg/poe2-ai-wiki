@@ -117,3 +117,26 @@ def build_records(raw_pob_dir: Path, *, patch: str, pob_commit: str) -> list[dic
             }
         )
     return records
+
+
+def merge(raw_pob_dir: Path, knowledge: Path, patch: str) -> dict[str, Any]:
+    """PoE2 정복자 키스톤 전량을 정본 샤드로 기록하고 전체 검증한다."""
+    from pok.kb.ingest.merge import POB_COMMIT
+    from pok.kb.store import load as store_load
+    from pok.kb.store import write_shard
+
+    records = build_records(raw_pob_dir, patch=patch, pob_commit=POB_COMMIT)
+    dst = knowledge / "game-data" / "tree" / SHARD
+    write_shard(dst, records, root=knowledge.parent, validate=False)
+    after = store_load(knowledge.parent)
+    return {
+        "written": len(records),
+        "by_conqueror": {
+            name: sum(1 for record in records if record["data"]["grant"]["conqueror"] == name)
+            for name in sorted(_CONQUERORS)
+        },
+        "kb_total": len(after.records),
+    }
+
+
+__all__ = ["SHARD", "build_records", "keystones", "merge"]

@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from pok.kb.ingest.timeless_keystones import build_records, keystones
+from pok.kb.ingest.timeless_keystones import build_records, keystones, merge
 
 _RAW = Path("artifacts/ingest-raw/0.5.4b/pob")
 pytestmark = pytest.mark.skipif(
@@ -78,3 +78,43 @@ def test_정본에_실려_있고_래더_매핑이_닿는다() -> None:
     mapping = _keystone_ids()
     for name in ("black scythe training", "sacrifice of flesh", "knightly tenets"):
         assert mapping.get(name, "").startswith("passive.timeless-"), name
+
+
+def test_merge_uses_requested_patch_and_current_pin(tmp_path: Path) -> None:
+    """패치 갱신 때 하드코딩된 0.5 경로로 되돌아가지 않는다."""
+    import shutil
+
+    from pok.common.paths import project_root
+    from pok.kb.pob_pin import POB_COMMIT
+
+    root = tmp_path / "repo"
+    knowledge = root / "knowledge"
+    root.mkdir()
+    (root / "pyproject.toml").write_text("", encoding="utf-8")
+    shutil.copytree(project_root() / "knowledge" / "schema", knowledge / "schema")
+    items = knowledge / "game-data" / "items"
+    items.mkdir(parents=True)
+    for rid, name in (
+        ("item.heroic-tragedy", "Heroic Tragedy"),
+        ("item.undying-hate", "Undying Hate"),
+    ):
+        (items / f"{rid}.json").write_text(
+            json.dumps(
+                {
+                    "id": rid,
+                    "type": "Item",
+                    "name": {"ko": name, "en": name},
+                    "tags": [],
+                    "data": {"rarity": "unique"},
+                    "verification": "POB_CODE",
+                    "sources": [{"src": "pob", "ref": "fixture", "patch": "test"}],
+                }
+            ),
+            encoding="utf-8",
+        )
+    report = merge(_RAW, knowledge, "1.0.0")
+    assert report["written"] == 8
+    shard = knowledge / "game-data" / "tree" / "timeless-keystones.ndjson"
+    records = [json.loads(line) for line in shard.read_text(encoding="utf-8").splitlines()]
+    assert {row["sources"][0]["patch"] for row in records} == {"1.0.0"}
+    assert {row["sources"][0]["pob"] for row in records} == {POB_COMMIT}

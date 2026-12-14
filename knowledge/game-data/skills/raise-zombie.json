@@ -7,7 +7,8 @@
   },
   "tags": [
     "duration",
-    "physical"
+    "physical",
+    "undead"
   ],
   "data": {
     "category": "minion",
@@ -17,9 +18,9 @@
     "cost": [
       {
         "resource": "Mana",
-        "min": 10.0,
+        "min": 18.0,
         "max": 102.0,
-        "at_level_1": 10.0,
+        "at_level_1": 18.0,
         "at_max_level": 102.0
       }
     ],
@@ -27,7 +28,7 @@
       "Limit 10 Raised Zombies",
       "Zombie duration is 20 seconds",
       "Empowered Zombies take 30% less damage",
-      "Empowered Zombies deal (100 — 253)% more damage with Hits",
+      "Empowered Zombies deal (122 — 253)% more damage with Hits",
       "Empowered Zombies have 25% more movement speed"
     ],
     "quality_stats": [
@@ -87,32 +88,29 @@
           ]
         }
       ]
-    }
+    },
+    "granted_by": [
+      "Uncut Skill Gem (Level 5)"
+    ]
   },
   "verification": "GAME_DATA",
   "sources": [
     {
       "src": "poe2db",
       "ref": "https://poe2db.tw/us/Raise_Zombie",
-      "patch": "0.5.4b"
+      "patch": "1.0.0"
     },
     {
       "src": "pob",
       "ref": "Metadata/Items/Gems/SkillGemRaiseZombie",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
-    },
-    {
-      "src": "pob",
-      "ref": "Data/Skills (skillTypes·statSets·require/exclude·fromItem)",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
+      "patch": "1.0.0",
+      "pob": "9a094f80853e72e5ca4a71530363dd5ea478dcb0"
     },
     {
       "src": "pob",
       "ref": "Data/Skills (skillTypes·statSets·require/exclude·fromItem·weaponTypes)",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
+      "patch": "1.0.0",
+      "pob": "9a094f80853e72e5ca4a71530363dd5ea478dcb0"
     }
   ],
   "relations": [
