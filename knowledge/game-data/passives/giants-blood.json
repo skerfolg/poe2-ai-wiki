@@ -27,8 +27,8 @@
       "3446"
     ],
     "position": {
-      "x": -8206.04,
-      "y": 7089.13
+      "x": -8208.89,
+      "y": 7089.0
     }
   },
   "verification": "GAME_DATA",
@@ -36,12 +36,12 @@
     {
       "src": "poe2db",
       "ref": "https://poe2db.tw/us/passive-skill-tree/#32349",
-      "patch": "0.5.4b"
+      "patch": "1.0.0"
     },
     {
       "src": "pob",
-      "ref": "TreeData/0_5 node 32349",
-      "patch": "0.5.4b"
+      "ref": "TreeData/1_0 node 32349",
+      "patch": "1.0.0"
     }
   ],
   "conditions": [

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from contextlib import suppress
 from pathlib import Path
 from typing import Any
@@ -126,6 +127,12 @@ def parse_rune(name: str, raw: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(spec, dict):
             continue
         texts = _texts(spec)
+        # PoB 0.25.0 moved Bonded lines out of the numbered line table and
+        # into a nested ``bonded`` table.  They are still real item lines;
+        # restore the explicit prefix used by Item.lua and by the KB contract.
+        nested_bonded = spec.get("bonded")
+        if isinstance(nested_bonded, dict):
+            texts += [f"Bonded: {line}" for line in _texts(nested_bonded)]
         per_slot[slot] = texts
         # All augments share affix_type="rune"; their actual socket eligibility
         # is the source's slot.type, not a word in the name (#194). Preserve it
@@ -139,8 +146,10 @@ def parse_rune(name: str, raw: dict[str, Any]) -> dict[str, Any]:
         if conditional:
             bonded[slot] = conditional
         ranks = spec.get("rank") or []
-        if ranks:
+        if isinstance(ranks, list) and ranks:
             rank = int(ranks[0])
+        elif spec.get("levelReq") is not None:
+            rank = int(spec["levelReq"])
     out: dict[str, Any] = {
         "pob_key": name,
         "affix_type": "rune",
@@ -179,10 +188,12 @@ def _base_category(raw: dict[str, Any]) -> str:
     return sub if sub in tags else file_cat
 
 
-def parse_base(name: str, raw: dict[str, Any]) -> dict[str, Any]:
+def parse_base(key: str, raw: dict[str, Any]) -> dict[str, Any]:
     """베이스 아이템 1건 → 중간 레코드."""
+    name = str(raw.get("name") or key)
     out: dict[str, Any] = {
         "name": name,
+        "pob_key": key,
         "item_class": str(raw.get("type", "")),
         "category": _base_category(raw),
         "spawn_tags": {str(k): bool(v) for k, v in (raw.get("tags") or {}).items()},
@@ -199,7 +210,53 @@ def parse_base(name: str, raw: dict[str, Any]) -> dict[str, Any]:
             ]
     if raw.get("implicitModTypes"):
         out["implicit_mod_types"] = raw["implicitModTypes"]
+    implicit_variants = [
+        str(row["implicit"])
+        for row in (raw.get("_variants") or [])
+        if isinstance(row, dict) and row.get("implicit")
+    ]
+    if len(set(implicit_variants)) > 1:
+        out["implicit_variants"] = list(dict.fromkeys(implicit_variants))
     return out
+
+
+def _annotate_base_variants(bases: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Preserve every PoB definition when several metadata keys share a display name.
+
+    PoB 0.25.0 changed generated base tables from display-name keys to metadata-path
+    keys. Same-name rows can differ in weapon/armour stats, requirements and tags,
+    not merely their implicit. The last metadata key keeps the historical name-only
+    record id; preceding definitions receive deterministic metadata-derived suffixes.
+    """
+    by_name: dict[str, list[dict[str, Any]]] = {}
+    for base in bases:
+        by_name.setdefault(str(base["name"]), []).append(base)
+    for rows in by_name.values():
+        rows.sort(key=lambda row: str(row["pob_key"]))
+        implicits = list(
+            dict.fromkeys(
+                str(line)
+                for row in rows
+                for line in [*(row.get("implicit_variants") or []), row.get("implicit")]
+                if line
+            )
+        )
+        if len(rows) == 1:
+            if len(implicits) > 1:
+                rows[0]["implicit_variants"] = implicits
+            continue
+        for index, row in enumerate(rows, start=1):
+            row["variant_index"] = index
+            row["variant_count"] = len(rows)
+            row["canonical_variant"] = index == len(rows)
+            if index != len(rows):
+                tail = str(row["pob_key"]).rsplit("/", 1)[-1]
+                row["variant_suffix"] = slug_to_id_part(tail)
+        # Backward-compatible lookup surface for code that starts from the
+        # historical name-only id, while each exact definition is also retained.
+        if len(implicits) > 1:
+            rows[-1]["implicit_variants"] = implicits
+    return bases
 
 
 # ⑦: 실질 수치 없이도 성립할 수 있는 클래스 (플라스크·주얼·부적 등은 별도 체계) —
@@ -270,7 +327,7 @@ def process_mods(raw_dir: Path, out_dir: Path) -> dict[str, Any]:
     mods, pool_merged = _dedup_across_pools(parsed)
 
     bases_raw = json.loads((pob / "bases.json").read_text(encoding="utf-8"))
-    bases = [parse_base(k, v) for k, v in sorted(bases_raw.items())]
+    bases = _annotate_base_variants([parse_base(k, v) for k, v in sorted(bases_raw.items())])
 
     # ── 완전성 기준 ⑥⑦⑧ ──────────────────────────────────────
     mod_keys = {m["pob_key"] for m in mods}
@@ -339,11 +396,22 @@ def process_mods(raw_dir: Path, out_dir: Path) -> dict[str, Any]:
     for m in mods:
         for o in m["origins"]:
             by_origin[o] = by_origin.get(o, 0) + 1
+    base_name_counts = Counter(str(b["name"]) for b in bases)
     report: dict[str, Any] = {
         "mods_total": len(mods),
         "pool_merged_duplicates": pool_merged,
         "mods_by_origin": dict(sorted(by_origin.items())),
         "bases_total": len(bases),
+        "base_unique_names": len({b["name"] for b in bases}),
+        "base_duplicate_names": len(
+            {b["name"] for b in bases if int(b.get("variant_count") or 1) > 1}
+        ),
+        "base_variant_records": sum(1 for b in bases if not b.get("canonical_variant", True)),
+        "base_variant_names": [
+            {"name": name, "definitions": count}
+            for name, count in sorted(base_name_counts.items())
+            if count > 1
+        ],
         "bases_by_class": dict(
             sorted(
                 {
@@ -450,7 +518,12 @@ def _shard_ids(*dirs: Path) -> set[str]:
 
 
 def _reject_unexplained_loss(
-    before: set[str], after: set[str], held: list[dict[str, Any]], patch: str
+    before: set[str],
+    after: set[str],
+    held: list[dict[str, Any]],
+    patch: str,
+    *,
+    replaced_by_snapshot: set[str] | None = None,
 ) -> None:
     """정본이 근거 없이 줄면 예외 (#127).
 
@@ -467,6 +540,7 @@ def _reject_unexplained_loss(
     # 원장 기록 제외분(`held`)은 정당한 감소다. ⚠ 매칭은 **레코드 id로** 한다 —
     # `pob_key` 부분문자열로 맞추면 무관한 id까지 사면되어 **검사가 조용히 헐거워진다**.
     excused = {str(r["id"]) for r in (mod_to_record(m, patch, _pob_commit()) for m in held)}
+    excused.update(replaced_by_snapshot or ())
     unexplained = sorted(lost - excused)
     if unexplained:
         raise KBWriteError(
@@ -474,6 +548,37 @@ def _reject_unexplained_loss(
             f"상류 산출물이 빠졌을 수 있다(예: `desecrated.json` 미생성 → 그 풀이 통째로 "
             f"사라진다). 예: {unexplained[:3]}"
         )
+
+
+def _legacy_base_variant_ids(records: dict[str, Any], bases: list[dict[str, Any]]) -> set[str]:
+    """Old synthetic implicit variants replaced by exact 1.0 PoB definitions.
+
+    Before PoB exposed metadata-keyed rows, Shrine Sceptre's variants were
+    materialized as synthetic ``Name (Implicit)`` records. The 1.0 dump now
+    carries every physical definition, so keeping those synthetic rows would
+    duplicate the same item. Match both the controlled source and implicit;
+    a name prefix alone is not enough evidence to delete a record.
+    """
+    variants: dict[str, set[str]] = {}
+    for base in bases:
+        if int(base.get("variant_count") or 1) <= 1 or not base.get("implicit"):
+            continue
+        variants.setdefault(str(base["name"]), set()).add(str(base["implicit"]))
+    replaced: set[str] = set()
+    for rid, record in records.items():
+        raw = record.raw
+        data = raw.get("data") or {}
+        refs = {str(source.get("ref") or "") for source in raw.get("sources") or []}
+        if record.type != "Item" or "Data/Bases" not in refs:
+            continue
+        for name, implicits in variants.items():
+            if (
+                record.name_en.startswith(f"{name} (")
+                and str(data.get("implicit") or "") in implicits
+            ):
+                replaced.add(str(rid))
+                break
+    return replaced
 
 
 def _write_shards(
@@ -656,6 +761,7 @@ def merge_mods(out_dir: Path, knowledge: Path, patch: str) -> dict[str, Any]:
 
     mod_dir = knowledge / "game-data" / "modifiers"
     base_dir = knowledge / "game-data" / "base-items"
+    existing = store_load(knowledge.parent)
     # ⛔ **지우기 전에 무엇이 있었는지 센다** (#127). 삭제는 무조건인데 재작성은
     #    **조건부**다(`desecrated.json`이 있을 때만) — 상류 산출물이 없으면 레코드가
     #    조용히 사라진다. 실측 2026-08-25: `modifiers`+`base-items`가 10,343 → 9,908,
@@ -664,7 +770,14 @@ def merge_mods(out_dir: Path, knowledge: Path, patch: str) -> dict[str, Any]:
     #    못 본다 — 그래서 여기에 따로 둔다.
     # ⚠ **보존되는 샤드는 계산에서 뺀다.** `heart-01`은 다른 단계가 소유해 지우지 않으므로
     #    「낼 목록」에도 없다 — 빼지 않으면 정상 실행이 거짓 거부된다(#117·#118의 형태).
-    before_ids = _shard_ids(mod_dir, base_dir) - _shard_ids_of(mod_dir / HEART_SHARD)
+    essence_shards = list(mod_dir.glob("essence-poe2db-*.ndjson"))
+    preserved_ids = _shard_ids_of(mod_dir / HEART_SHARD)
+    for shard in essence_shards:
+        preserved_ids |= _shard_ids_of(shard)
+    before_ids = _shard_ids(mod_dir, base_dir) - preserved_ids
+    replaced_by_snapshot = _legacy_base_variant_ids(existing.records, bases)
+    for shard in mod_dir.glob("desecrated-*.ndjson"):
+        replaced_by_snapshot |= _shard_ids_of(shard)
 
     by_pool: dict[str, list[dict[str, Any]]] = {}
     ko_attached = 0
@@ -719,10 +832,16 @@ def merge_mods(out_dir: Path, knowledge: Path, patch: str) -> dict[str, Any]:
     #    감소를 판정하고, **통과한 뒤에만** 기존 샤드를 지운다.
     planned = {str(r["id"]) for recs in by_pool.values() for r in recs}
     planned |= {str(r["id"]) for r in _planned_base_records(bases, patch, base_names_ko)}
-    _reject_unexplained_loss(before_ids, planned, held, patch)
+    _reject_unexplained_loss(
+        before_ids,
+        planned,
+        held,
+        patch,
+        replaced_by_snapshot=replaced_by_snapshot,
+    )
 
     for stale in list(mod_dir.glob("*.ndjson")) + list(base_dir.glob("*.ndjson")):
-        if stale.name == HEART_SHARD:
+        if stale.name == HEART_SHARD or stale.name.startswith("essence-poe2db-"):
             continue  # 다른 단계(heart_mods)가 소유하는 샤드 — 여기서 지우면 재실행이 KB를 깎는다
         stale.unlink()  # 샤드 경계가 바뀌어도 잔재가 남지 않게 (멱등)
 
@@ -747,6 +866,8 @@ def merge_mods(out_dir: Path, knowledge: Path, patch: str) -> dict[str, Any]:
         # 줄 단위 짝짓기 결과 — unaligned는 **오염 대신 공란**을 택한 건수다
         "ko_texts": {"attached": ko_texts_attached, "unaligned_skipped": ko_texts_unaligned},
         "bases_written": len(bases),
+        "snapshot_replaced": len((before_ids - planned) & replaced_by_snapshot),
+        "downstream_shards_preserved": len(preserved_ids),
         "shards": {"modifiers": len(mod_files), "base-items": len(base_files)},
         "kb_total": len(after.records),
     }
@@ -773,6 +894,19 @@ def mod_to_record(item: dict[str, Any], patch: str, pob_commit: str) -> dict[str
     ):
         if item.get(k) or item.get(k) == 0:
             data[k] = item[k]
+    # CorruptionUpgrade* entries without a spawn pool are present in PoB but
+    # have no authoritative acquisition route. Preserve that distinction as a
+    # deterministic ingest annotation; otherwise a refresh silently turns
+    # "unknown route" into an apparently obtainable modifier.
+    has_spawn_pool = any(
+        isinstance(weight, int | float) and weight > 0
+        for weight in (item.get("spawn_weights") or {}).values()
+    )
+    if str(item["pob_key"]).lower().startswith("corruptionupgrade") and not has_spawn_pool:
+        data["acquisition_note"] = (
+            "poe2db 스폰 풀에 `spawn_weights`가 없다 — **조달 경로 미확인**. "
+            "기제는 `mechanic.corruption-upgrade` 참조(희귀 아이템 전용)."
+        )
     name_en = item.get("affix_name") or (item.get("texts") or ["(unnamed)"])[0]
     return {
         "id": f"modifier.{mod_slug(item['pob_key'])}",
@@ -808,15 +942,30 @@ def base_to_record(item: dict[str, Any], patch: str, pob_commit: str) -> dict[st
         "socket_limit",
         "quality",
         "req",
+        "pob_key",
+        "variant_index",
+        "variant_count",
+        "canonical_variant",
+        "implicit_variants",
     ):
         if item.get(k):
             data[k] = item[k]
+    base_id = slug_to_id_part(item["name"])
+    if item.get("variant_suffix"):
+        base_id += f"-variant-{item['variant_suffix']}"
     return {
-        "id": f"item.{slug_to_id_part(item['name'])}",
+        "id": f"item.{base_id}",
         "type": "Item",
         "name": {"ko": item["name"], "en": item["name"]},  # ko는 poe2db 대사 후 갱신
         "tags": [],
         "data": data,
         "verification": "POB_CODE",
-        "sources": [{"src": "pob", "ref": "Data/Bases", "patch": patch, "pob": pob_commit}],
+        "sources": [
+            {
+                "src": "pob",
+                "ref": f"Data/Bases:{item['pob_key']}",
+                "patch": patch,
+                "pob": pob_commit,
+            }
+        ],
     }

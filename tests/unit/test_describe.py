@@ -10,13 +10,13 @@ from pok.index.describe import describe_kb, describe_type
 def test_describe_type_reports_fill_rate_not_schema() -> None:
     """필드 **충전율**을 낸다 — 스키마 정의로는 알 수 없는 것이다.
 
-    실측: Skill의 `description`은 100%지만 `category`는 12.5%뿐이다. 이 차이를
+    1.0 실측: Skill의 `description`은 99% 이상이지만 `category`는 13.8%뿐이다. 이 차이를
     모르면 `category`로 거르는 설계가 대부분의 스킬을 조용히 놓친다.
     """
     profile = describe_type("Skill")
     assert profile.total > 0
     fields = {f.field: f for f in profile.fields}
-    assert fields["description"].pct == 100.0
+    assert fields["description"].pct >= 99.0
     assert 0 < fields["category"].pct < 50, "충전율이 낮은 필드를 낮다고 말해야 한다"
     assert fields["cost"].value_types == ("list",)
     assert fields["description"].samples, "값 샘플이 있어야 형태를 안다"

@@ -395,12 +395,12 @@ def test_저장_규약을_발명하지_않았다() -> None:
 # (Wildsurge Incantation)이 중심이다(PoB ModParser 실측).
 
 _ZK_SOCKET = 2491  # Witch 권역의 실존 소켓 (시작과 비인접)
-# Wildsurge Incantation(49363) 반경(Small=1200) 안의 인접 쌍 — 실측 픽스처
-_KS_CHAIN = (35560, 41511)
-# 반경 **안** 노드와 그 반경 **밖** 이웃 — 섬 전파 금지 시험용 (거리 1234)
-_KS_IN, _KS_OUT = 21206, 45899
+# 1.0 Wildsurge Incantation(49363) 반경(Small=1200) 안의 인접 쌍
+_KS_CHAIN = (1218, 14945)
+# 반경 **안** 노드와 그 반경 **밖** 이웃 — 섬 전파 금지 시험용
+_KS_IN, _KS_OUT = 344, 34617
 # 소켓 2491의 Massive 도넛(2160~2520) 안 인접 쌍 — 소켓 중심 꼴 시험용
-_RING_CHAIN = (13524, 4921)
+_RING_CHAIN = (3685, 32151)
 
 _FROM_NOTHING = (
     "Rarity: UNIQUE\nFrom Nothing\nDiamond\nRadius: Small\nLimited to: 1\n"

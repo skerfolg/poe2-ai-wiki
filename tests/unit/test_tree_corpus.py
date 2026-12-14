@@ -135,7 +135,7 @@ def test_실제_경로에서_부수_획득을_뽑는다(monkeypatch) -> None:
             pass
 
     # 주얼 소켓(목적지)을 경유해야 닿는 노드를 타깃으로 고른다
-    socket = 21984
+    socket = 2491
     neighbours = [n for n in _graph.adj[socket] if _graph.nodes[n].kind == "small"]
     assert neighbours, "주얼 소켓에 인접한 스몰이 없다 — 표본 선택을 다시 할 것"
 
@@ -351,14 +351,16 @@ def test_축을_코퍼스에서_스스로_찾는다() -> None:
 
     맞는 지적이었다 — `anchors_for_axes`는 축을 **선언하면** 노드로 바꾸는 변환기였다.
     축 자체는 코퍼스에 있다: 표본이 찍은 목적지의 효과 문구를 채택 수로 가중해 세면
-    그 전직이 무엇을 챙기는지가 나온다(실측: 마셜 아티스트 → damage·critical·
-    speed·attack·evasion / 스톰위버 → mana·elemental·energy·shield).
+    그 전직이 무엇을 챙기는지가 나온다. 0.5 실측의 critical·attack 노드 중 일부는
+    1.0 active graph에서 삭제됐다. 예전 프로파일은 보존하되 현재 트리와 교차해
+    damage·speed·energy·evasion·rating·shield를 내는데, 이 시험은 구패치
+    키워드가 아니라 자발적 발견과 가중치 차이를 고정한다.
     """
     from pok.engine.tree.corpus import discover_axes
 
     out = discover_axes(_graph, "Martial Artist")
     assert out["axes"], "축을 하나도 못 뽑았다"
-    assert "critical" in out["axes"], "표본이 명백히 챙기는 축이 빠졌다"
+    assert {"damage", "speed"} <= set(out["axes"]), "현재 트리와 교차한 핵심 축이 빠졌다"
     weights = [w for a in out["axes"].values() for _, w in a["include"]]
     assert max(weights) > min(weights), "가중치가 평평하면 한 축이 후보를 독점한다"
 

@@ -102,8 +102,8 @@ def test_표기된_접사는_델타가_0이고_대조군은_아니다() -> None:
         )
         return sum(1 for k, v in before.stats.items() if abs(after.stats.get(k, 0.0) - v) > 1e-9)
 
-    # 실측 2026-08-08: 셋 다 0개
+    # 1.0 / PoB 0.25.0: Archon 문구는 여전히 미모델이지만 Runic Ward는 지원된다.
     assert changed("40% increased Archon Buff duration") == 0
-    assert changed("+50 to maximum Runic Ward") == 0
-    # 실측 2026-08-08: 47개
+    assert changed("+50 to maximum Runic Ward") > 0
+    # 대조군
     assert changed("+80 to maximum Life") > 0, "대조군이 0이면 측정 방법 자체가 틀렸다"

@@ -39,6 +39,7 @@ from typing import Any
 from pok.kb.pob_pin import pob_src_dir
 
 _ASSIGN = re.compile(r'itemBases\["([^"]+)"\]\s*=\s*\{')
+_NAME = re.compile(r'^\s*name\s*=\s*"((?:[^"\\]|\\.)*)"', re.M)
 _IMPLICIT = re.compile(r'^\s*implicit\s*=\s*"((?:[^"\\]|\\.)*)"', re.M)
 
 
@@ -67,10 +68,15 @@ def scan_variants(root: Path | None = None) -> dict[str, list[str]]:
     out: dict[str, list[str]] = {}
     for path in sorted(pob_src_dir(root).glob("Data/Bases/*.lua")):
         text = path.read_text(encoding="utf-8", errors="replace")
-        for name, body in _blocks(text):
+        for key, body in _blocks(text):
             found = _IMPLICIT.search(body)
             if not found:
                 continue
+            # Pre-1.0 generated tables used the display name as the key. PoB
+            # 0.25.0 keys by metadata path, so the stable grouping axis is the
+            # explicit `name` field, with the old key retained as fallback.
+            name_match = _NAME.search(body)
+            name = name_match.group(1) if name_match else key
             lines = out.setdefault(name, [])
             if found.group(1) not in lines:
                 lines.append(found.group(1))

@@ -44,6 +44,10 @@ Empty by default. Populate when a lane closes without immediate release composit
 - BI-feature-x closure archive: [`artifacts/20-milestones/BI-feature-x/closure-archive-YYYY-MM-DD.md`](../artifacts/20-milestones/BI-feature-x/closure-archive-YYYY-MM-DD.md)
 ```
 
+- `BI-ui-bridge` closed by PR #159 (`39441ac`, 2026-12-15): additive
+  `pok.ui-bridge.v1` document workflow; durable contract and verification boundary in
+  [POK_UI_BRIDGE.md](POK_UI_BRIDGE.md).
+
 ## Backlog Pointer
 
 Unstarted and version-unassigned work candidates may live in a project-specific work backlog file (e.g., `docs/WORK-BACKLOG.md`) or in the `## Deferred Candidates` section of `CURRENT-PLAN.md`. Whichever location is used, this section names where to look. Update this pointer when the project's backlog location changes.

@@ -53,6 +53,24 @@ def test_grant_norm_absorbs_page_spacing_variants() -> None:
     )
 
 
+def test_source_only_shard_preserves_currently_referenced_previous_record() -> None:
+    """재실행 때 기존 레코드로 resolve돼 new_mods에서 빠져도 현 grant면 보존한다."""
+    from pok.kb.ingest.essences import _source_only_shard_records
+
+    previous = {"id": "modifier.previous"}
+    stale = {"id": "modifier.stale"}
+    fresh = {"id": "modifier.fresh"}
+    records, preserved, replaced = _source_only_shard_records(
+        [fresh],
+        {"modifier.previous": previous, "modifier.stale": stale},
+        {"modifier.previous", "modifier.fresh"},
+    )
+
+    assert {record["id"] for record in records} == {"modifier.previous", "modifier.fresh"}
+    assert preserved == {"modifier.previous"}
+    assert replaced == {"modifier.stale"}
+
+
 def test_page_of_class_handles_irregular_plurals() -> None:
     """불규칙 복수·개명 — 자동 유도("Staff"+"s")가 틀렸던 회귀."""
     assert page_of_class("Staff") == "Staves"
@@ -81,5 +99,7 @@ def test_class_map_covers_kb_base_item_classes() -> None:
         if r.type == "Item" and (r.raw.get("data") or {}).get("rarity") == "normal"
     }
     equipment = classes & set(PAGE_OF_CLASS)  # 장비 클래스는 명시 수록돼 있어야 한다
-    for cls in ("Staff", "Focus", "Quarterstaff", "Body Armour", "Two Hand Mace"):
+    # PoB 0.25.0/PoE2 1.0 reports quarterstaff bases as item_class=Staff with
+    # sub_type=Warstaff; the alias mappings above remain for older modifier keys.
+    for cls in ("Staff", "Focus", "Spear", "Body Armour", "Two Hand Mace"):
         assert cls in equipment, f"{cls}가 KB 또는 PAGE_OF_CLASS에서 빠졌다"

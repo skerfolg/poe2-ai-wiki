@@ -21,6 +21,17 @@ def test_로드_규모(graph: TreeGraph) -> None:
     assert graph.nodes[5642].kind == "notable"
 
 
+def test_보존한_구패치_중복_id가_현재_트리를_덮지_않는다(graph: TreeGraph) -> None:
+    """1.0은 0.5와 같은 node_id를 다른 위치/효과로 재사용한다.
+
+    삭제 근거가 없는 구패치 레코드는 정본에 보존하지만, active graph에서는
+    manifest 패치 레코드만 같은 id를 대표해야 한다.
+    """
+    assert graph.nodes[24753].name_en == "Combat Prowess"
+    assert graph.nodes[43183].name_en == "Accuracy"
+    assert 56567 not in graph.nodes, "0.5-only 삭제 후보가 1.0 graph에 들어왔다"
+
+
 def test_시작점_인접이_양방향(graph: TreeGraph) -> None:
     start = graph.start_of("Witch")
     assert start == 54447
@@ -29,15 +40,16 @@ def test_시작점_인접이_양방향(graph: TreeGraph) -> None:
 
 
 def test_최단_경로(graph: TreeGraph) -> None:
-    # P3 실증 경로와 동일해야 한다: 시작→61419 소켓 = 10칸
+    # 1.0 트리 기준: 시작→61419 소켓 = 20칸
     path = graph.shortest_path({graph.start_of("Witch")}, 61419)
     assert path is not None
-    assert len(path) == 10
+    assert len(path) == 20
     assert path[-1] == 61419
 
 
 def test_connect_anchors_전체_연결(graph: TreeGraph) -> None:
-    # P3 빌드의 타깃 13개 — 스크래치 스크립트 실측(본 트리 62pt)과 동일 규모
+    # 1.0 트리에 남은 P3 빌드 타깃 12개 — 0.5-only Critical Exploit
+    # (57204)는 삭제 후보로 보존하되 active graph에서는 뺀다.
     targets = [
         51184,
         36302,
@@ -47,7 +59,6 @@ def test_connect_anchors_전체_연결(graph: TreeGraph) -> None:
         2138,
         14934,
         10398,
-        57204,
         34168,
         38614,
         44293,
@@ -55,7 +66,7 @@ def test_connect_anchors_전체_연결(graph: TreeGraph) -> None:
     ]
     allocated, paths = graph.connect_anchors("Witch", targets)
     assert set(targets) <= set(allocated)
-    assert len(allocated) == 62  # 그리디 결과 재현 (결정적)
+    assert len(allocated) == 60  # 1.0 그리디 결과 재현 (결정적)
     # 모든 경로의 끝은 해당 타깃
     for t, p in paths.items():
         assert p == [] or p[-1] == t
@@ -222,11 +233,11 @@ def test_포인트를_안_쓰는_노드_세_형태를_가려낸다(graph: TreeGr
     assert graph.free_nodes("Blood Mage", {8415, 26383}) == {8415}
     assert graph.free_nodes("Smith of Kitava", {9988, 60913}) == {9988}
 
-    # ② 관문의 무료 하위 — 자각몽(효과 0개)을 찍으면 「…의 선택」 하나가 딸려 온다
-    chayula = graph.free_nodes("Acolyte of Chayula", {52395, 26283, 50098})
-    assert chayula == {26283}, "관문 하위 하나가 무료여야 한다"
+    # ② 관문의 무료 하위 — 마석 이식을 찍으면 이웃 선택 하나가 딸려 온다.
+    gemling = graph.free_nodes("Mercenary3", {60287, 55582})
+    assert gemling == {55582}, "관문 하위 하나가 무료여야 한다"
     # 관문을 안 찍었으면 하위도 공짜가 아니다
-    assert graph.free_nodes("Acolyte of Chayula", {26283, 50098}) == set()
+    assert graph.free_nodes("Mercenary3", {55582}) == set()
 
     # ③ 조건부 개방 — 신성한 합일은 선행 3개를 찍어야 열린다
     prereq = {41401, 46070, 62743}

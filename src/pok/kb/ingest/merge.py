@@ -101,6 +101,12 @@ def _infer_category(tags: list[str]) -> str | None:
 _GEM_ROUTES = ("uncut skill gem", "uncut spirit gem", "uncut support gem")
 
 
+def _is_gem_route(route: str) -> bool:
+    """Recognise the 1.0 level-qualified form as the same gem acquisition route."""
+    value = route.strip().lower()
+    return any(value == prefix or value.startswith(prefix + " (level ") for prefix in _GEM_ROUTES)
+
+
 def skill_source(
     acquisition: list[str], item_ids: Mapping[str, str] | None = None
 ) -> dict[str, Any]:
@@ -129,8 +135,8 @@ def skill_source(
     # 3종·Spark·Unleash·Blink…). 젬으로 켤 수 있으면 `gem`이지만 부여원은 지우지
     # 않는다: `item-granted` 게이트(#47)는 `source`만 보고 판단하므로 여기서 배타로
     # 접으면 정상 젬이 막힌다.
-    gem = any(route.lower() in _GEM_ROUTES for route in acquisition)
-    names = sorted(n for n in acquisition if n.lower() not in _GEM_ROUTES)
+    gem = any(_is_gem_route(route) for route in acquisition)
+    names = sorted(n for n in acquisition if not _is_gem_route(n))
     known = item_ids or {}
     resolved = sorted({known[n.lower()] for n in names if n.lower() in known})
     if gem:

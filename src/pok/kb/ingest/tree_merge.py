@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from pok.kb.ingest.merge import merge_shard_record, slug_to_id_part
+from pok.kb.ingest.tree import POB_TREE_VERSION
 from pok.kb.store import load as store_load
 from pok.kb.store import write_record, write_shard
 
@@ -96,7 +97,11 @@ def _to_record(item: dict[str, Any], patch: str) -> dict[str, Any]:
     ]
     if item["in_pob"]:
         sources.append(
-            {"src": "pob", "ref": f"TreeData/0_5 node {item['node_id']}", "patch": patch}
+            {
+                "src": "pob",
+                "ref": f"TreeData/{POB_TREE_VERSION} node {item['node_id']}",
+                "patch": patch,
+            }
         )
     return {
         "id": rid,
@@ -144,13 +149,29 @@ def merge_tree(chunk_dir: Path, knowledge: Path, patch: str, kind: str) -> dict[
         records.append(rec if prev is None else merge_shard_record(prev, rec, _MACHINE_DATA_KEYS))
 
     out = knowledge / "game-data" / "tree"
+    shard = out / _SHARD[kind]
+    old_records: dict[str, dict[str, Any]] = {}
+    if shard.exists():
+        old_records = {
+            str(record["id"]): record
+            for line in shard.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+            for record in [json.loads(line)]
+        }
+    new_ids = {str(record["id"]) for record in records}
+    snapshot_written = len(records)
+    deletion_candidates = set(old_records) - new_ids
+    records.extend(old_records[rid] for rid in sorted(deletion_candidates))
     # 쓰기는 store 단일 경로로 (B-6): 원자적 + 근거 없는 레코드 감소 거부.
-    # 트리 청크는 종류별 샤드를 통째로 다시 쓰므로 감소 방지가 특히 중요하다.
-    write_shard(out / _SHARD[kind], records, root=knowledge.parent, validate=False)
+    # 트리 청크는 종류별 샤드를 통째로 다시 쓰지만, 현 스냅샷 미등재만으로 제거를
+    # 단정하지 않는다. 과거 UsageProfile 참조를 깨지 않도록 원장 판정 전까지 보존한다.
+    write_shard(shard, records, root=knowledge.parent, validate=False)
     after = store_load(knowledge.parent)  # 스키마·참조 무결성 재검증
     return {
         "chunk": len(items),
-        "written": len(records),
+        "written": snapshot_written,
+        "preserved_deletion_candidates": len(deletion_candidates),
+        "deletion_candidates": sorted(deletion_candidates),
         "updated_seeds": updated_seeds,
         "kb_total": len(after.records),
     }

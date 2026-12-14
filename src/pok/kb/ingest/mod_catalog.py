@@ -16,12 +16,15 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+import httpx
 from bs4 import BeautifulSoup, Tag
 
+from pok.kb.ingest.sources import USER_AGENT
 from pok.kb.ingest.verify import (
     SourceEntity,
     cross_source,
@@ -35,6 +38,39 @@ _MODSVIEW = re.compile(r"new ModsView\((\{.*?\})\);", re.S)
 _GEN_TYPE = {"1": "prefix", "2": "suffix"}
 
 _WS = re.compile(r"\s+")
+_DESECRATED_URL = "https://poe2db.tw/{lang}/Desecrated_Modifiers"
+_LANGS = ("us", "kr")
+
+
+def fetch_desecrated(raw_dir: Path, client: httpx.Client | None = None) -> dict[str, Any]:
+    """Fetch the bilingual desecrated-modifier tables used by ``catalog``.
+
+    These pages are not members of the ``/Modifiers`` class-page listing, so
+    the generic patch fetch plan cannot discover them. Keeping this as an
+    idempotent ingest command avoids an undocumented curl/manual-copy step.
+    """
+    out = raw_dir / "modifiers"
+    out.mkdir(parents=True, exist_ok=True)
+    own = client is None
+    c = client or httpx.Client(
+        headers={"User-Agent": USER_AGENT}, timeout=60, follow_redirects=True
+    )
+    saved: dict[str, Any] = {}
+    try:
+        for lang in _LANGS:
+            dst = out / f"desecrated.{lang}.html"
+            if dst.exists():
+                saved[lang] = "skipped"
+                continue
+            response = c.get(_DESECRATED_URL.format(lang=lang))
+            response.raise_for_status()
+            dst.write_bytes(response.content)
+            saved[lang] = len(response.content)
+            time.sleep(1.0)
+    finally:
+        if own:
+            c.close()
+    return saved
 
 
 def _strip_html(fragment: str) -> str:

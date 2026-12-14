@@ -18,7 +18,7 @@ import pytest
 from pok.index.describe import describe_type
 from pok.kb.ingest.parse import parse_detail
 
-RAW = pathlib.Path("artifacts/ingest-raw/0.5.4b/poe2db/us")
+RAW = pathlib.Path("artifacts/ingest-raw/1.0.0/poe2db/us")
 
 # 원시 스냅샷(poe2db HTML)은 gitignore되는 파생물이라 CI에 없다 — 재수집은 네트워크가
 # 필요하고 패치판에 묶여 있어 CI에서 확보할 수 없다. 없으면 skip한다(통합 테스트가
@@ -31,7 +31,18 @@ pytestmark = pytest.mark.skipif(
 
 # 원시 스냅샷이 없어 문구를 붙이지 못한 젬. **늘어나면 테스트가 깨진다** —
 # 조용한 누락을 막는 게 목적이라 목록을 여기 고정한다.
-KNOWN_MISSING_RAW = {"support.chain", "support.fire-infusion", "support.pierce", "support.unleash"}
+KNOWN_MISSING_STATS = {
+    "support.unleash",
+    "support.atziris-call",
+    "support.catharsis",
+    "support.dnt-arbiters-calling",
+    "support.dnt-greybeards-fuse",
+    "support.dnt-mhachas-guidance",
+    "support.dnt-unused-wendigos-authority",
+    "support.dnt-voranas-touch",
+    "support.dnt-wendigos-pareidolia",
+    "support.styrns-anthem",
+}
 
 
 def test_support_gems_carry_effect_numbers() -> None:
@@ -39,9 +50,9 @@ def test_support_gems_carry_effect_numbers() -> None:
     profile = describe_type("Support")
     stats = next((f for f in profile.fields if f.field == "stats"), None)
     assert stats is not None, "Support 레코드에 stats 필드가 아예 없다"
-    allowed_gap = len(KNOWN_MISSING_RAW) / profile.total * 100.0
+    allowed_gap = len(KNOWN_MISSING_STATS) / profile.total * 100.0
     assert stats.pct >= 100.0 - allowed_gap - 0.5, (
-        f"효과 문구 충전율 {stats.pct}% — 알려진 누락({len(KNOWN_MISSING_RAW)}건)보다 크다"
+        f"효과 문구 충전율 {stats.pct}% — 알려진 누락({len(KNOWN_MISSING_STATS)}건)보다 크다"
     )
 
 

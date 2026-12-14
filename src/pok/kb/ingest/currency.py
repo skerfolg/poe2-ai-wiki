@@ -12,12 +12,15 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from pathlib import Path
 from typing import Any
 
+import httpx
 from bs4 import BeautifulSoup, Tag
 
 from pok.kb.ingest.merge import slug_to_id_part
+from pok.kb.ingest.sources import USER_AGENT
 from pok.kb.ingest.verify import (
     SourceEntity,
     cross_source,
@@ -35,6 +38,34 @@ _CARDS = (
 
 _STACK = re.compile(r"^\d+\s*/\s*\d+$")
 _WS = re.compile(r"\s+")
+_PAGE_URL = "https://poe2db.tw/{lang}/Stackable_Currency"
+_LANGS = ("us", "kr")
+
+
+def fetch_pages(raw_dir: Path, client: httpx.Client | None = None) -> dict[str, Any]:
+    """Stackable_Currency 페이지(us/kr)를 원시로 저장한다 (멱등)."""
+    out = raw_dir / "currency"
+    out.mkdir(parents=True, exist_ok=True)
+    own = client is None
+    c = client or httpx.Client(
+        headers={"User-Agent": USER_AGENT}, timeout=60, follow_redirects=True
+    )
+    saved: dict[str, Any] = {}
+    try:
+        for lang in _LANGS:
+            dst = out / f"stackable.{lang}.html"
+            if dst.exists():
+                saved[lang] = "skipped"
+                continue
+            r = c.get(_PAGE_URL.format(lang=lang))
+            r.raise_for_status()
+            dst.write_bytes(r.content)
+            saved[lang] = len(r.content)
+            time.sleep(1.0)  # 정중함 정책
+    finally:
+        if own:
+            c.close()
+    return saved
 
 
 def parse_page(html: str, kr: bool = False) -> dict[str, dict[str, Any]]:
@@ -144,19 +175,40 @@ def process_and_merge(raw_dir: Path, knowledge: Path, patch: str) -> dict[str, A
     )
 
     out = knowledge / "game-data" / "currency"
+    shard = out / "currency-01.ndjson"
+    old_records: dict[str, dict[str, Any]] = {}
+    if shard.exists():
+        old_records = {
+            str(record["id"]): record
+            for line in shard.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+            for record in [json.loads(line)]
+        }
+    new_ids = {str(record["id"]) for record in records}
+    snapshot_written = len(records)
+    deletion_candidates = set(old_records) - new_ids
+    records.extend(old_records[rid] for rid in sorted(deletion_candidates))
     # 쓰기는 store 단일 경로로 (B-6): 원자적 + 근거 없는 레코드 감소 거부
-    write_shard(out / "currency-01.ndjson", records, root=knowledge.parent, validate=False)
+    # 현 스냅샷 미등재만으로 게임 제거를 단정하지 않는다. 원장 판정 전까지 이전 레코드를
+    # 보존하고 후보를 보고한다(일반 merge의 deletion_candidates와 같은 계약).
+    write_shard(shard, records, root=knowledge.parent, validate=False)
     after = store_load(knowledge.parent)  # 스키마·중복(기존 item.*와 충돌 포함) 전량 재검증
 
     by_cat: dict[str, int] = {}
     for r in records:
+        if r["id"] not in new_ids:
+            continue
         c = r["data"]["currency_category"]
         by_cat[c] = by_cat.get(c, 0) + 1
     report: dict[str, Any] = {
-        "written": len(records),
+        "written": snapshot_written,
+        "preserved_deletion_candidates": len(deletion_candidates),
         "note": "Stackable∩Essence 중복 게재(Alloy)는 href dedup — 첫 카드 분류 유지",
         "by_category": dict(sorted(by_cat.items())),
-        "ko_names": sum(1 for r in records if r["name"]["ko"] != r["name"]["en"]),
+        "ko_names": sum(
+            1 for r in records if r["id"] in new_ids and r["name"]["ko"] != r["name"]["en"]
+        ),
+        "deletion_candidates": sorted(deletion_candidates),
         "kb_total": len(after.records),
         "verification": verification_block(cross=[cross], substance=[floor]),
     }

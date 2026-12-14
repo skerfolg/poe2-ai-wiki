@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from pok.kb.ingest.tree import node_kind, process_tree
+from pok.kb.ingest.tree import connection_ids, node_kind, process_tree
 from pok.kb.ingest.tree_merge import merge_tree
 
 
@@ -17,6 +17,15 @@ def test_node_kind_precedence() -> None:
     assert node_kind({"isNotable": True}) == "notable"
     assert node_kind({"isJewelSocket": True}) == "jewel"
     assert node_kind({}) == "small"
+
+
+def test_connection_ids_accepts_legacy_and_1_0_shapes() -> None:
+    assert connection_ids({"connections": [{"id": "2"}, {"to": "1", "orbit": 3}]}) == [
+        "1",
+        "2",
+    ]
+    assert connection_ids({"out": ["3", "1"], "connections": [{"to": "9"}]}) == ["1", "3"]
+    assert connection_ids({"out": ["9"]}, {"connections": [{"id": 4}, {"id": 2}]}) == ["2", "4"]
 
 
 def _write_tree_fixtures(raw: Path) -> None:
@@ -32,7 +41,8 @@ def _write_tree_fixtures(raw: Path) -> None:
         "2": {
             "name": "Chaos Damage",
             "stats": ["10% increased Chaos Damage"],
-            "connections": [{"id": "1", "orbit": 3}],
+            # 1.0 endpoint: target key is `to` (pre-1.0 used `id`).
+            "connections": [{"to": "1", "orbit": 3, "orbitX": 12.0, "orbitY": 3.0}],
         },
         "3": {
             "name": "[DNT-UNUSED] Templar1Notable1",
@@ -220,12 +230,27 @@ def test_merge_tree_rerun_keeps_shard_and_oil_fields(tmp_path: Path) -> None:
     rec = json.loads(shard.read_text(encoding="utf-8").splitlines()[0])
     rec["data"]["acquisition"] = "liquid-emotion"  # oils apply가 붙이는 필드
     rec["data"]["liquid_emotions"] = ["Ire", "Ire", "Ire"]
-    shard.write_text(json.dumps(rec, ensure_ascii=False) + "\n", encoding="utf-8")
-    enriched = shard.read_text(encoding="utf-8")
+    stale = json.loads(json.dumps(rec))
+    stale["id"] = "passive.removed-from-current-snapshot-99"
+    stale["name"] = {"ko": "이전 노드", "en": "Old Node"}
+    stale["data"]["node_id"] = "99"
+    shard.write_text(
+        "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in (rec, stale)),
+        encoding="utf-8",
+    )
 
     summary = merge_tree(out, knowledge, "t", "small")
     assert summary["written"] == 1, "샤드 레코드가 시드로 재분류되지 않는다"
-    assert shard.read_text(encoding="utf-8") == enriched, "재실행이 성유 필드를 지우지 않는다"
+    assert summary["preserved_deletion_candidates"] == 1
+    assert summary["deletion_candidates"] == ["passive.removed-from-current-snapshot-99"]
+    merged = {
+        row["id"]: row
+        for line in shard.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+        for row in [json.loads(line)]
+    }
+    assert merged[rec["id"]] == rec, "재실행이 성유 필드를 지우지 않는다"
+    assert merged[stale["id"]] == stale, "원장 판정 전까지 현 스냅샷 미등재분 보존"
 
 
 def test_edges_are_undirected_when_expanded(tmp_path: Path) -> None:
@@ -342,6 +367,25 @@ def test_attribute_choice_is_promoted_not_summed() -> None:
     assert choice == {"value": 5, "options": ["strength", "dexterity", "intelligence"]}
 
 
+def test_1_0_attribute_choice_uses_pob_options() -> None:
+    """1.0 poe2db dropped hidden option lines; PoB keeps them structurally."""
+    from pok.kb.ingest.tree import extract_attribute_choice
+
+    pob_node = {
+        "isAttribute": True,
+        "options": [
+            {"name": "Strength", "stats": ["+5 to Strength"]},
+            {"name": "Dexterity", "stats": ["+5 to Dexterity"]},
+            {"name": "Intelligence", "stats": ["+5 to Intelligence"]},
+        ],
+    }
+    en, ko, choice = extract_attribute_choice(
+        ["+5 to any Attribute"], ["아무 능력치나 +5"], pob_node
+    )
+    assert en == ["+5 to any Attribute"] and ko == ["아무 능력치나 +5"]
+    assert choice == {"value": 5, "options": ["strength", "dexterity", "intelligence"]}
+
+
 def test_attribute_choice_leaves_other_internal_stats_alone() -> None:
     """다른 내부 stat id는 노드 고유의 조건·한계치라 보존한다 (사람 판정 2026-07-29).
 
@@ -447,6 +491,9 @@ def test_clean_name_strips_markup() -> None:
     assert clean_name("[SinisterJewelSockets|Sinister] [Jewel] Socket") == "Sinister Jewel Socket"
     assert clean_name("  Inherited Strength  ") == "Inherited Strength"
     assert clean_name("Pyromancer") == "Pyromancer"
+    assert clean_name("Grants Skill: <underline>{Assassin's Mark}") == (
+        "Grants Skill: Assassin's Mark"
+    )
 
 
 def test_pob_name_wins_on_mismatch(tmp_path: Path) -> None:

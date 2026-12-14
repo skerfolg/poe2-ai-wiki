@@ -30,18 +30,20 @@ from pok.kb.ingest.verify import (
     verification_block,
 )
 
-# poe2db 트리 일괄 데이터 (4.5 = PoE2 0.5 트리 버전)
-TREE_DATA_URL = "https://poe2db.tw/data/passive-skill-tree/4.5/data_{lang}.json"
+# poe2db 트리 일괄 데이터 (PoE2 1.0 정식 릴리스)
+TREE_DATA_URL = "https://poe2db.tw/data/passive-skill-tree/1.0/data_{lang}.json"
 TREE_LANGS = ("us", "kr")
 
-# PoB 트리 (게임파일 유래 — 교차 대사 축)
-POB_TREE_REL = "src/TreeData/0_5/tree.json"
+# PoB 트리 (게임파일 유래 — 교차 대사 축). 0.25.0부터
+# tree.json이 아니라 tree.lua만 배포하므로 pob_dump.lua가 원시 JSON을 만든다.
+POB_TREE_VERSION = "1_0"
 
 # 미구현 표식 (poe2db가 명시) — 예: "[DNT-UNUSED] Templar1Notable1"
 _UNIMPLEMENTED = re.compile(r"\[(DNT|UNUSED|DNT-UNUSED)[^\]]*\]|^DNT[ _-]", re.I)
 
 # poe2db가 정리하지 않은 위키 마크업 — "[Jewel] Socket", "[Key|표시]" 형태
 _MARKUP = re.compile(r"\[([^\]|]+)\|([^\]]+)\]|\[([^\]]+)\]")
+_UNDERLINE = re.compile(r"<underline>\{([^}]*)\}", re.I)
 
 
 _WS = re.compile(r"\s+")
@@ -49,6 +51,7 @@ _WS = re.compile(r"\s+")
 
 def clean_name(raw: str) -> str:
     """위키 마크업 제거 + 공백 정리 (poe2db 원본에 잔재가 섞여 있음)."""
+    raw = _UNDERLINE.sub(lambda m: m.group(1), raw)
     return _MARKUP.sub(lambda m: m.group(2) or m.group(3) or "", raw).strip()
 
 
@@ -99,7 +102,7 @@ _ATTRIBUTE_OPTION = re.compile(r"^base (strength|dexterity|intelligence) (\d+)$"
 
 
 def extract_attribute_choice(
-    stats_en: list[str], stats_ko: list[str]
+    stats_en: list[str], stats_ko: list[str], pob_node: dict[str, Any] | None = None
 ) -> tuple[list[str], list[str], dict[str, Any] | None]:
     """능력치 선택 노드의 선택지를 stats에서 빼내 구조 필드로 올린다.
 
@@ -129,6 +132,19 @@ def extract_attribute_choice(
         if m and int(m.group(2)) == value:
             options.append(m.group(1))
             drop.add(i)
+    # PoE2 1.0 removed the hidden `base strength/dexterity/intelligence`
+    # lines from poe2db. PoB's generated tree now carries the same choices as
+    # structured `options`, so use those when the legacy lines are absent.
+    if not options and isinstance(pob_node, dict):
+        for option in pob_node.get("options") or []:
+            if not isinstance(option, dict):
+                continue
+            name = str(option.get("name") or "").lower()
+            option_stats = [str(s) for s in (option.get("stats") or [])]
+            if name in {"strength", "dexterity", "intelligence"} and any(
+                re.fullmatch(rf"\+{value} to {name}", line, re.I) for line in option_stats
+            ):
+                options.append(name)
     if not options:
         return stats_en, stats_ko, None
     keep_en = [s for i, s in enumerate(stats_en) if i not in drop]
@@ -209,8 +225,34 @@ def node_kind(node: dict[str, Any]) -> str:
     return "small"
 
 
+def connection_ids(node: dict[str, Any], pob_node: dict[str, Any] | None = None) -> list[str]:
+    """Normalize tree edges across PoB and poe2db payload generations.
+
+    PoB's generated tree is the exact graph oracle. The poe2db 1.0 endpoint's
+    ``connections`` became a 2,227-edge visual subset; its complete fallback
+    graph is now ``out`` (string IDs). Pre-1.0 pages used ``connections[].id``.
+    A dictionary without a target key is a source-schema break, not an edge
+    that may be discarded silently.
+    """
+    if isinstance(pob_node, dict) and "connections" in pob_node:
+        edges = pob_node.get("connections") or []
+    elif "out" in node:
+        return sorted(str(target) for target in (node.get("out") or []))
+    else:
+        edges = node.get("connections") or []
+    result: list[str] = []
+    for edge in edges:
+        if not isinstance(edge, dict):
+            continue
+        target = edge.get("to", edge.get("id"))
+        if target is None:
+            raise ValueError(f"PoE2DB 트리 간선 대상 키 없음: {edge!r}")
+        result.append(str(target))
+    return sorted(result)
+
+
 def fetch_tree(raw_dir: Path, pob_dir: Path, client: httpx.Client | None = None) -> dict[str, Any]:
-    """poe2db 일괄 JSON(kr/us) + PoB tree.json을 원시로 저장한다 (멱등)."""
+    """poe2db 일괄 JSON(kr/us) + PoB 트리 덤프를 원시로 저장한다 (멱등)."""
     out = raw_dir / "tree"
     out.mkdir(parents=True, exist_ok=True)
     own = client is None
@@ -233,11 +275,23 @@ def fetch_tree(raw_dir: Path, pob_dir: Path, client: httpx.Client | None = None)
         if own:
             c.close()
 
-    pob_src = pob_dir / POB_TREE_REL
+    # 1.0 PoB는 tree.lua만 배포한다. 스냅샷을 변경하지 않고
+    # 선행 pob_dump.lua가 만든 결정적 JSON을 raw repo에 보존한다.
+    dumped_tree = raw_dir / "pob" / "tree.json"
+    dumped_version = raw_dir / "pob" / "tree-version.json"
     pob_dst = out / "pob_tree.json"
-    if pob_src.exists() and not pob_dst.exists():
-        pob_dst.write_bytes(pob_src.read_bytes())
+    if dumped_tree.exists() and not pob_dst.exists():
+        version = json.loads(dumped_version.read_text(encoding="utf-8")).get("version")
+        if version != POB_TREE_VERSION:
+            raise ValueError(f"PoB 트리 버전 불일치: {version!r} != {POB_TREE_VERSION!r}")
+        pob_dst.write_bytes(dumped_tree.read_bytes())
         saved["pob"] = pob_dst.stat().st_size
+    elif not pob_dst.exists():
+        # 1.0 형식 전환을 조용한 결측으로 바꾸지 않는다.
+        expected = pob_dir / "src" / "TreeData" / POB_TREE_VERSION / "tree.lua"
+        raise FileNotFoundError(
+            f"PoB 트리 덤프 없음: {dumped_tree} (원본 {expected}; scripts/pob_dump.lua를 먼저 실행)"
+        )
     return saved
 
 
@@ -390,13 +444,15 @@ def process_tree(raw_dir: Path, out_dir: Path, knowledge: Path | None = None) ->
             continue
         kr_node = kr_nodes.get(nid) or {}
         stats_en, stats_ko = normalize_stats(stats, kr_node.get("stats"))
-        stats_en, stats_ko, attribute_choice = extract_attribute_choice(stats_en, stats_ko)
+        pob_node = pob_nodes.get(nid)
+        pob_flags = pob_node if isinstance(pob_node, dict) else {}
+        stats_en, stats_ko, attribute_choice = extract_attribute_choice(
+            stats_en, stats_ko, pob_flags
+        )
         if attribute_choice is not None:
             attribute_choices += 1
         # PoB만 아는 소켓 플래그 — noRadius 소켓은 PoB가 반경 사전계산(nodesInRadius)을
         # 건너뛴다(PassiveTree.lua:330). 반경 주얼(Time-Lost 류) 전략 판단의 근거라 보존.
-        pob_node = pob_nodes.get(nid)
-        pob_flags = pob_node if isinstance(pob_node, dict) else {}
         chunks[kind].append(
             {
                 "node_id": nid,
@@ -409,9 +465,7 @@ def process_tree(raw_dir: Path, out_dir: Path, knowledge: Path | None = None) ->
                 "stats_en": stats_en,
                 "stats_ko": stats_ko,
                 "ascendancy": node.get("ascendancyName"),
-                "connections": sorted(
-                    str(c["id"]) for c in (node.get("connections") or []) if isinstance(c, dict)
-                ),
+                "connections": connection_ids(node, pob_flags),
                 "in_pob": in_pob,
                 "structural": structural,  # ⑦ 면제 대상 (효과 없는 게 정상)
                 "attribute_choice": attribute_choice,  # 셋 중 택1 (None이면 해당 없음)

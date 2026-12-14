@@ -54,16 +54,17 @@ def main(argv: list[str] | None = None) -> int:
     p_oil.add_argument("--patch", required=True)
     p_oil.add_argument("step", choices=["fetch", "apply"])
 
-    p_uni = sub.add_parser("uniques", help="유니크 아이템: fetch|process|merge")
+    p_uni = sub.add_parser("uniques", help="유니크 아이템: fetch|details|process|merge")
     p_uni.add_argument("--patch", required=True)
-    p_uni.add_argument("step", choices=["fetch", "process", "merge"])
+    p_uni.add_argument("step", choices=["fetch", "details", "process", "merge"])
 
     p_mods = sub.add_parser("mods", help="베이스+모드 풀(④): process (PoB 덤프 소스, 오프라인)")
     p_mods.add_argument("--patch", required=True)
-    p_mods.add_argument("step", choices=["process", "merge", "catalog"])
+    p_mods.add_argument("step", choices=["fetch", "process", "merge", "catalog"])
 
-    p_cur = sub.add_parser("currency", help="화폐 아이템(④ 보강): merge (Stackable_Currency 원시)")
+    p_cur = sub.add_parser("currency", help="화폐 아이템(④ 보강): fetch|merge (Stackable_Currency)")
     p_cur.add_argument("--patch", required=True)
+    p_cur.add_argument("step", choices=["fetch", "merge"])
 
     p_ess = sub.add_parser(
         "essences", help="에센스: fetch(목록+개별, 네트워크)|grants(부여 매핑 대사)|apply(KB 부착)"
@@ -109,6 +110,14 @@ def main(argv: list[str] | None = None) -> int:
         "skill-types", help="스킬 타입·모드(statSets)·담체 판정식 수록 (오프라인, PoB Data/Skills)"
     )
     p_st.add_argument("--patch", required=True)
+
+    p_tk = sub.add_parser(
+        "timeless-keystones", help="PoB 타임리스 주얼 전용 키스톤 수록 (오프라인)"
+    )
+    p_tk.add_argument("--patch", required=True)
+
+    p_hm = sub.add_parser("heart-mods", help="PoB 우물의 심장 선택 모드 풀 수록 (오프라인)")
+    p_hm.add_argument("--patch", required=True)
 
     p_nar = sub.add_parser(
         "narrative", help="⑤ 서술: fetch(poe2wiki 원문)|check(wiki 산출물 게이트)"
@@ -195,6 +204,16 @@ def main(argv: list[str] | None = None) -> int:
         out_dir = project_root() / "var" / "ingest" / args.patch
         if args.step == "fetch":
             print(json.dumps(uniques_page.fetch_pages(raw_dir), ensure_ascii=False, indent=1))
+        elif args.step == "details":
+            from pok.kb.pob_pin import pob_src_dir
+
+            print(
+                json.dumps(
+                    uniques_page.fetch_detail_pages(raw_dir, pob_src_dir() / "Data" / "Uniques"),
+                    ensure_ascii=False,
+                    indent=1,
+                )
+            )
         elif args.step == "process":
             from pok.kb.pob_pin import pob_src_dir
 
@@ -214,7 +233,11 @@ def main(argv: list[str] | None = None) -> int:
             )
     elif args.cmd == "mods":
         out_dir = project_root() / "var" / "ingest" / args.patch
-        if args.step == "process":
+        if args.step == "fetch":
+            from pok.kb.ingest.mod_catalog import fetch_desecrated
+
+            print(json.dumps(fetch_desecrated(raw_dir), ensure_ascii=False, indent=1))
+        elif args.step == "process":
             from pok.kb.ingest.mods import process_mods
 
             mods_report = process_mods(raw_dir, out_dir)
@@ -250,8 +273,11 @@ def main(argv: list[str] | None = None) -> int:
             )
     elif args.cmd == "currency":
         from pok.common.paths import knowledge_dir
-        from pok.kb.ingest.currency import process_and_merge
+        from pok.kb.ingest.currency import fetch_pages, process_and_merge
 
+        if args.step == "fetch":
+            print(json.dumps(fetch_pages(raw_dir), ensure_ascii=False, indent=1))
+            return 0
         cur_report = process_and_merge(raw_dir, knowledge_dir(), args.patch)
         print(
             json.dumps(
@@ -310,6 +336,28 @@ def main(argv: list[str] | None = None) -> int:
         from pok.kb.ingest.skill_types import apply_skill_types
 
         print(json.dumps(apply_skill_types(patch=args.patch), ensure_ascii=False, indent=1))
+    elif args.cmd == "timeless-keystones":
+        from pok.common.paths import knowledge_dir
+        from pok.kb.ingest.timeless_keystones import merge
+
+        print(
+            json.dumps(
+                merge(raw_dir / "pob", knowledge_dir(), args.patch),
+                ensure_ascii=False,
+                indent=1,
+            )
+        )
+    elif args.cmd == "heart-mods":
+        from pok.common.paths import knowledge_dir
+        from pok.kb.ingest.heart_mods import merge
+
+        print(
+            json.dumps(
+                merge(raw_dir / "pob", knowledge_dir(), args.patch),
+                ensure_ascii=False,
+                indent=1,
+            )
+        )
     elif args.cmd == "narrative":
         from pok.common.paths import knowledge_dir
         from pok.kb.ingest import narrative

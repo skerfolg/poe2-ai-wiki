@@ -42,13 +42,13 @@ for index, entry in ipairs(entries) do
   local row = result.items[index]
   local ok, why = pcall(function()
     stage(row, 'parse')
-    local original = new('Item', entry.text)
+    local original = new('Item'):Item(entry.text)
     if not original or not original.base then error('PoB did not recognize item base') end
     row.initial_sockets = original.itemSocketCount or 0
     stage(row, 'serialize_for_double_click')
     local serialized = original:BuildRaw()
     stage(row, 'reparse_for_double_click')
-    local opened = new('Item', serialized)
+    local opened = new('Item'):Item(serialized)
     if not opened or not opened.base then error('PoB lost item base on double-click') end
     opened.id = original.id
     row.opened_sockets = opened.itemSocketCount or 0

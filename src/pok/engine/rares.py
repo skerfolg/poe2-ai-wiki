@@ -245,13 +245,9 @@ def _checker(root: Path | None) -> Any:
 def _affix_caps(base_type: str, root: Path | None) -> tuple[int, int, int, str]:
     """(접두 한도, 접미 한도, **총한도**, 라벨) — 정본 판 규칙에서.
 
-    ⚠ `season_override`를 **읽어야 한다**(백로그 #34 E). 0.5 주얼은 총 5모드
-    (3접미/2접두 또는 2접미/3접두)인데 생성기가 그걸 몰라 **2/2로 잘랐다** —
-    실측 2026-08-09: 실사용 주얼(`Maelstrom Shine`)이 5줄인데 도구는 4줄까지만 냈다.
-    검사기(`legality._affix_limits`)는 이미 알고 있었으므로 **둘이 어긋나 있었다**
-    (§0 ④ 판정 주체가 둘이면 어긋난다).
-
-    해석은 검사기와 같다: 각 한도 +1, 총합 +1 — 3/3(총 6)은 불허.
+    1.0의 주얼 기본 한도는 2/2다. 다섯 번째 접사는 실제
+    `+1 Prefix/Suffix Modifier allowed` 공급 접사를 함께 선택해야 하며, 최종
+    적법성 검사와 PoB 네이티브 왕복이 그 동적 확장을 검증한다.
     """
     from pok.engine.legality import apply_base_affix_limits
 
@@ -272,9 +268,6 @@ def _affix_caps(base_type: str, root: Path | None) -> tuple[int, int, int, str]:
         label = category if caps.get(category) else "equipment"
     pre, suf = int(rare.get("prefixes", 3)), int(rare.get("suffixes", 3))
     total = pre + suf
-    if isinstance(section, dict) and section.get("season_override"):
-        pre, suf, total = pre + 1, suf + 1, total + 1
-        label += " (season_override)"
     adjusted, adjusted_total = apply_base_affix_limits({"prefix": pre, "suffix": suf}, total, base)
     if (adjusted["prefix"], adjusted["suffix"], adjusted_total) != (pre, suf, total):
         label += " + 베이스 임플리싯"

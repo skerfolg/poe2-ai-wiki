@@ -12,7 +12,7 @@
 
 ② **반경 없는 소켓 플래그** — noRadius 소켓은 PoB가 사전계산 자체를 건너뛴다
    (PassiveTree.lua:330). 전략 모듈이 "이 소켓엔 반경 판정이 없다"를 KB만 보고
-   알 수 있어야 한다. tree.json 대조라 스냅샷만 있으면 된다.
+   알 수 있어야 한다. 네이티브 tree export 대조라 스냅샷만 있으면 된다.
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ from pok.common.paths import knowledge_dir, project_root
 from pok.kb.store import load as store_load
 from pok.pob.buildxml import BuildSpec, to_xml
 from pok.pob.runner import _LUA_PATH
+from pok.pob.ui_export import _run_lua_export, version_metadata
 from pok.pob.versions import find_luajit, resolve_snapshot
 
 # Data/Misc.lua gameConstants["PassiveTreeJewelDistanceMultiplier"]
@@ -95,10 +96,21 @@ def _pob_dump() -> tuple[list[dict[str, int]], dict[int, dict[int, set[int]]]]:
 @needs_pob_run
 def test_kb_positions_reproduce_pob_jewel_radius() -> None:
     kb = store_load(project_root())
+    manifest = json.loads(
+        (knowledge_dir() / "ingest" / "manifest.json").read_text(encoding="utf-8")
+    )
+    active_patch = str(manifest["patch"])
     positions: dict[int, tuple[float, float]] = {}
     sockets: list[int] = []
     for rec in kb.records.values():
         if rec.type != "Passive":
+            continue
+        source_patches = {
+            str(source["patch"])
+            for source in rec.raw.get("sources", [])
+            if isinstance(source, dict) and source.get("patch")
+        }
+        if source_patches and active_patch not in source_patches:
             continue
         data = rec.raw.get("data", {})
         pos = data.get("position")
@@ -146,8 +158,14 @@ def test_kb_positions_reproduce_pob_jewel_radius() -> None:
 
 
 def _pob_flagged(flag: str) -> set[str]:
-    tree = resolve_snapshot().src_dir / "TreeData" / "0_5" / "tree.json"
-    nodes = json.loads(tree.read_text(encoding="utf-8"))["nodes"]
+    snap = resolve_snapshot()
+    version = version_metadata(snap)["latest"]
+    tree = snap.src_dir / "TreeData" / version / "tree.lua"
+    data, diagnostics = _run_lua_export(
+        snap.src_dir, project_root() / "src/pok/pob/ui_export.lua", "tree", [tree]
+    )
+    assert not diagnostics
+    nodes = data["nodes"]
     return {nid for nid, n in nodes.items() if isinstance(n, dict) and n.get(flag)}
 
 

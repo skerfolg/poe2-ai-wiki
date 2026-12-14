@@ -129,7 +129,7 @@ def test_beidat_life_to_spirit_with_lock_and_cost(scan: SupplyScan) -> None:
     [edge] = [e for e in _edges_of(scan, "passive.beidats-will-46644") if e.kind == "supply"]
     assert (edge.source_axis, edge.target_axis) == ("life", "spirit")
     assert edge.ascendancy is not None and "Infernalist" in edge.ascendancy
-    assert any("Reserves 25% of Life" in c for c in edge.costs)
+    assert any("Reserves 33% of Life" in c for c in edge.costs)
 
 
 def test_prism_guardian_stale_variant_stays_dead(scan: SupplyScan) -> None:

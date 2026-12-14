@@ -22,19 +22,19 @@
     "cost": [
       {
         "resource": "Mana",
-        "min": 10.0,
+        "min": 14.0,
         "max": 104.0,
-        "at_level_1": 10.0,
+        "at_level_1": 14.0,
         "at_max_level": 104.0
       }
     ],
     "cast_time_s": 1.2,
     "stats": [
-      "Deals (8 — 224) to (12 — 336) Fire Damage",
+      "Deals (16 — 266) to (24 — 399) Fire Damage",
       "Explosion radius is 1.7 metres",
       "Number of Projectiles cannot be modified",
-      "Inflicts 100% more Flammability Magnitude",
-      "Fires 12 Projectiles"
+      "Fires 12 Projectiles",
+      "Inflicts 100% more Flammability Magnitude"
     ],
     "quality_stats": [
       "+(0 — 10)% chance to fire 2 additional Projectiles",
@@ -86,32 +86,29 @@
           ]
         }
       ]
-    }
+    },
+    "granted_by": [
+      "Uncut Skill Gem (Level 3)"
+    ]
   },
   "verification": "GAME_DATA",
   "sources": [
     {
       "src": "poe2db",
       "ref": "https://poe2db.tw/us/Fireball",
-      "patch": "0.5.4b"
+      "patch": "1.0.0"
     },
     {
       "src": "pob",
       "ref": "Metadata/Items/Gems/SkillGemFireball",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
-    },
-    {
-      "src": "pob",
-      "ref": "Data/Skills (skillTypes·statSets·require/exclude·fromItem)",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
+      "patch": "1.0.0",
+      "pob": "9a094f80853e72e5ca4a71530363dd5ea478dcb0"
     },
     {
       "src": "pob",
       "ref": "Data/Skills (skillTypes·statSets·require/exclude·fromItem·weaponTypes)",
-      "patch": "0.5.4b",
-      "pob": "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
+      "patch": "1.0.0",
+      "pob": "9a094f80853e72e5ca4a71530363dd5ea478dcb0"
     }
   ],
   "relations": [

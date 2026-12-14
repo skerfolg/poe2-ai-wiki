@@ -16,6 +16,28 @@
       "type": "array",
       "items": { "type": "array", "items": { "type": "string" } }
     },
+    "implicit_variants": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "동명 베이스가 가진 implicit 대안 전량(기존 이름 ID 호환 표면)"
+    },
+    "pob_key": {
+      "type": "string",
+      "description": "PoB Data/Bases의 immutable metadata-path key"
+    },
+    "variant_index": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "같은 표시명을 공유하는 PoB base 정의의 metadata-key 정렬 순번"
+    },
+    "variant_count": {
+      "type": "integer",
+      "minimum": 2
+    },
+    "canonical_variant": {
+      "type": "boolean",
+      "description": "기존 이름 기반 Item id를 유지하는 마지막 변형인지 여부"
+    },
     "spawn_tags": {
       "type": "object",
       "description": "베이스: PoB 스폰 태그 → Modifier.spawn_weights와 대조해 합법 모드 풀 판정 (RC4). envelope tags(게임 공식 표시 태그)와 별개",

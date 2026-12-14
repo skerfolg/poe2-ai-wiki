@@ -1,7 +1,7 @@
 {
   "version": 1,
   "status": "confirmed",
-  "note": "판 규칙(RC4) — 모드 수준 규칙(그룹 배타·ilvl·spawn_weights)은 modifiers/ 레코드에, 이 파일은 판 규칙. 접사 한도·화폐 동작은 사용자 확정(2026-07-30). 시즌 전환 시 season_override·insights 재검증.",
+  "note": "판 규칙(RC4) — 모드 수준 규칙(그룹 배타·ilvl·spawn_weights)은 modifiers/ 레코드에, 이 파일은 판 규칙. 1.0 기본 접사 한도는 PoB 0.25.0과 공식 1.0 패치 노트로 재검증했으며, 접사 한도 확장은 실제 +N Prefix/Suffix Modifier allowed 공급 모드가 있을 때만 적용한다.",
   "affix_caps": {
     "equipment": {
       "verification": "IN_GAME",
@@ -25,11 +25,6 @@
       "rare": {
         "prefixes": 2,
         "suffixes": 2
-      },
-      "season_override": {
-        "season": "0.5",
-        "rule": "총 5모드까지 — 3/2 또는 2/3 가능 (시즌 한정 메커니즘)",
-        "note": "다음 시즌 유지 여부 불명 — 시즌 전환 시 재확인 필수 (사용자 판정)"
       }
     },
     "waystone": {
@@ -78,12 +73,25 @@
     {
       "src": "poe2db",
       "ref": "https://poe2db.tw/us/Crafting",
-      "patch": "0.5.4b"
+      "patch": "1.0.0"
     },
     {
       "src": "poe2db",
       "ref": "https://poe2db.tw/us/Essence",
-      "patch": "0.5.4b"
+      "patch": "1.0.0"
+    },
+    {
+      "src": "official",
+      "ref": "https://pathofexile2.com/community/post/683/comment/1831",
+      "patch": "1.0.0",
+      "scope": "+1 Prefix/Suffix Modifier Allowed jewel modifiers remain explicit Liquid-granted fractured modifiers"
+    },
+    {
+      "src": "pob",
+      "ref": "src/Classes/Item.lua",
+      "patch": "1.0.0",
+      "pob": "9a094f80853e72e5ca4a71530363dd5ea478dcb0",
+      "scope": "rare jewels default to 2 prefixes and 2 suffixes; matched modifier lines adjust only their named side"
     }
   ],
   "family_exclusion": {

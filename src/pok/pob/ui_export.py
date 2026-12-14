@@ -48,7 +48,7 @@ def catalog_data(snapshot: PobSnapshot, identity: dict[str, Any]) -> dict[str, A
         if (
             not isinstance(version, str)
             or _tree_version_key(version) is None
-            or not (snapshot.src_dir / "TreeData" / version / "tree.json").is_file()
+            or not (snapshot.src_dir / "TreeData" / version / "tree.lua").is_file()
         ):
             raise ValueError("Declared tree data is missing")
     classes, legacy, ascendancies = _class_metadata(snapshot.src_dir, latest)
@@ -108,8 +108,13 @@ def _tree_version_key(value: str) -> tuple[int, ...] | None:
 def _class_metadata(
     src_dir: Path, version: str
 ) -> tuple[list[dict[str, Any]], dict[str, int], dict[str, int]]:
-    data = json.loads((src_dir / "TreeData" / version / "tree.json").read_text(encoding="utf-8"))
-    legacy_by_class, legacy_by_asc = _legacy_ids(src_dir / "TreeData" / version / "tree.lua")
+    tree_lua = src_dir / "TreeData" / version / "tree.lua"
+    data, diagnostics = _run_lua_export(
+        src_dir, Path(__file__).with_suffix(".lua"), "tree-metadata", [tree_lua]
+    )
+    if diagnostics or not isinstance(data, dict):
+        raise ValueError("PoB tree metadata export failed")
+    legacy_by_class, legacy_by_asc = _legacy_ids(tree_lua)
     starts = _start_nodes(data)
     classes: list[dict[str, Any]] = []
     for cls in data["classes"]:
@@ -218,7 +223,13 @@ def _entry(id_: str, type_: str, name: str, raw: dict[str, Any], **extra: Any) -
 
 def _base_entries(rows: dict[str, Any]) -> list[dict[str, Any]]:
     return [
-        _entry(str(id_), "base", str(id_), raw, category=raw.get("type"))
+        _entry(
+            str(id_),
+            "base",
+            str(raw.get("name") or id_),
+            raw,
+            category=raw.get("type"),
+        )
         for id_, raw in sorted(rows.items())
         if isinstance(raw, dict)
     ]

@@ -19,7 +19,7 @@
 >
 > **번호 규칙 (v0.2에서 정함)**: 번호는 **이 파일이 발급한다.** `[빌드]` 세션의 보고
 > 안 번호(#1~#8 등)와 섞이면 참조가 깨진다 — 실제로 `#17`이 두 항목에 붙어 있었고
-> 나중 것을 **#29로 재발급**했다. 다음 발급 번호는 **#230**다. #213은 PR #155로 병합된 대형 응답 개요 개선이므로 재사용하지 않는다. #191·#192·#194는 PR #146과 분리한 후속 수정이다.
+> 나중 것을 **#29로 재발급**했다. 다음 발급 번호는 **#231**다. #213은 PR #155로 병합된 대형 응답 개요 개선이므로 재사용하지 않는다. #191·#192·#194는 PR #146과 분리한 후속 수정이다.
 > ⚠ 번호 충돌이 **두 번** 났다(#97~#101 · #108). 병렬 브랜치는 서로의 발급을 못 본다 —
 > **머지 시점에 재발급**하는 것이 유일한 해소다. `Fox Idol` 항목은 #108 → **#112**로 옮겼다.
 > (이 PR이 #105~#107·#112~#118을 채운다 — main 쪽 「비어 보여도 재사용 말 것」 경고는 해소됐다.)
@@ -77,6 +77,7 @@
 
 | 항목 | 상태 | 다음 한 걸음 |
 |---|---|---|
+| **#230** pok-ui 독립 런타임을 PoE2 1.0 PoB 스냅샷으로 재생성 | 엔진 pin·derived identity 확정, 실제 pok-ui 검증은 coordinator 소유(2026-12-15) | macOS/Windows에서 동일 derived identity를 새로 생성/소비하고 bridge·editor bundle 일치 검증 |
 | **#229** 성유 전용 후보 조회와 비노터블 할당이 누락됨 | 과대망상 오판 정정·단위17건·실제 MCP5콜/native2입력 확인(2026-11-06), 로컬 | 전용17 후보 포함, 실제 성유/주얼 전체 성능 재선정은 별도 |
 | **#228** 네이티브 MAGIC 이름/베이스 형식을 검사기가 잘못 분리 | 9단위·native4형식·마무리 실행 적용(2026-11-06), 로컬 | 실제 베이스·ilvl·접사 검사는 유지, 기존3줄 형식도 보존 |
 | **#227** 검증된 룬의 전용 접사 해금이 스폰 태그 판정에 반영되지 않음 | 14단위·native·실제 개정 장갑 MCP 확인(2026-11-06), 로컬 | 유효 룬/부위/소켓/시드만 해금, 영향력 표식 단독·오입력은 거부 |
@@ -1099,6 +1100,33 @@ setup만 61.47초) ②캐시가 **디렉터리 단위**라 레코드 하나만 �
   `iiAmRenegade-8086__iiAmRenegade__2026-08-07T00_50_39.json`의 원시 properties/mods와
   최신 검사기 한 아이템 대조다. 원본 수정·PoB 재계산·게임 검증·일반 규칙 확정·코드 수정은 하지 않았다.
 
+
+### #230 pok-ui 독립 런타임을 PoE2 1.0 PoB 스냅샷으로 재생성
+
+- **상태**: 후속 필요(2026-12-13) · 이 저장소의 1.0 데이터/PoB 갱신과 분리 · pok-ui 미수정.
+- **필수 정체성**: pok-ui의 네이티브 런타임과 편집 카탈로그를 PoB `v0.25.0`,
+  commit `9a094f80853e72e5ca4a71530363dd5ea478dcb0`에서 새로 만든다. 기존
+  `5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6` 번들을 재사용하거나 파일을 덮어쓰지 않는다.
+- **동일 derived runtime 계약**: `simplegraphic-to-luajit-v1`, source
+  `7e7d7535d425f3e79a6602652adee193ce59bf2b858f05e4b711825c1cd62f48`, derived
+  `c1761ae631c06bb5c3375f7fe03bc3164f11b789f4d6fcd95148c496e739228b`, identity
+  `0124901f88530ee4d973cff9deb1f8b196fda3bfc8bdbd13be2a06a7dfdbd2f8`이다. 자체 변환이
+  우연히 같은 commit만 가리키는 것으로는 부족하며 manifest의 byte inventory와 identity가
+  worker pack과 정확히 같아야 한다.
+- **재생성 경로**: 깨끗한 고정 checkout에서 derived cache 없이 동일 변환을 실행하거나
+  엔진 worker pack의 immutable derived runtime을 소비한다. `1_0` 트리·편집 데이터를
+  다시 만든 뒤 `verify:pob`, macOS/Windows native smoke·package 검사와 post-smoke
+  manifest 재검증을 통과시킨다. 생성된 runtimeId/bundleId는 derived identity를 포함한다.
+- **브리지 게이트**: `src/shared/pok-bridge.ts`와
+  `src/main/pob-source-compatibility.ts`는 full commit과 release source inventory/bytes의
+  일치를 요구한다. pok-ui가 위 commit으로 재생성되기 전에는 새 엔진과의 연결을
+  호환으로 표시하지 않는다. commit만 비교하고 derived identity를 버리는 경로도
+  fail-closed로 막으며, 엔진의 catalog schema v2 소비 계약도 함께 맞춘다.
+- **소유/현재 증거**: sibling의 현행 standalone 준비기는 0.23.1/`5d173cb…`, 자체
+  runtimeId와 editor catalog schema v1을 사용한다. 이 저장소에서는 pok-ui를 수정하지
+  않았고, coordinator가 독립 두 OS hash 비교와 실제 통합 검사를 소유한다.
+- **근거**: 이 저장소의 [PoE2 1.0 데이터 갱신 기록](POE2_1_0_DATA_UPGRADE.md)과
+  PoB [v0.25.0 release](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/releases/tag/v0.25.0).
 
 ### #229 성유 전용 후보 조회와 비노터블 할당이 누락됨
 
@@ -6979,7 +7007,7 @@ Build가 쌓이면 「축별 점유·빈 자리」는 집계 쿼리다 → `desc
 | 〔#181〕 **Gold 유산은 적용됐지만 희귀도 출력이 먼저 계산되어1.0으로 남음** | 고정 외부 PoB와 원래 출력은 보존하고 계산 후 native modDB의 증가/곱/계수를 LateLootRarity 세 축으로 회수한다. XML·상주·TREE 경로에 동일 helper, 캐시판5, 별도 환경을 볼 수 없는 POWER는 명시 거부하여 거짓0 방지. [단위](../tests/unit/test_pob_late_utility.py), [실제 통합](../tests/integration/test_pob_roundtrip.py). 실제 같은12개 후보의 기존 통계 차이0, Gold45%/중복62% 및 계수1.45/1.62 회수. 실제 드롭 수익 배율을 뜻하지 않음 | #145 |
 | 〔#182〕 **미채점 유틸 후보를 반환해도 검토 없이 최적화 완료** | 실제 후보별 출처·현재 입력·내용과 결박한 reject/defer 사유를 요구한다. 채택은 새 기준 실측으로 확인하고 defer는 한계로 남긴다. 좁은 stats 요청도 전체 실제 관측으로 검사하며 덮어쓴 실행의 미검토 이력을 보존한다. 과거 관측 없는 도장을 새 유틸 검토 완료로 승격하지 않는다. [회귀](../tests/unit/test_optimization_readiness.py). 빌드 선택·효용 점수는 엔진이 결정하지 않음 | #145 |
 | 〔#177〕 **명시 제외 노드가 원거리 묶음·경유 경로로 재진입** | 일반·POWER·묶음 생성/실측·필수 앵커의 경로 탐색에 동일한 명시 제외 집합을 전달한다. 목적지와 경유지 모두 막고 합법 우회는 유지하며, 기반/앵커와의 충돌은 계산 전에 거부한다. 안내용 묶음에서도 제외 노드를 뺀다. 실제 젬링의 제외18684가 경로59785→27296→18684로 채택된 기존 점화827,529.2833 결과는 추천 근거에서 철회. [행동 회귀](../tests/unit/test_tree_optimize_exclude.py), [PoB 통합](../tests/integration/test_tree_optimize.py). 영향 단위41·통합9 통과, 기존 v5 전량과 시점 구분 | #145 |
-| 〔#176〕 **시즌 허용 주얼 세 번째 접두가 제작 계산에서 누락** | 희귀 주얼의 실제 선언 개수를 native Craft 목록 한도로 전달하는 공통 Lua 어댑터를 추가했다. 모드 문구·수치는 PoB가 렌더하며 외부 스냅샷은 수정하지 않는다. 3/2·2/3 렌더/왕복은 보존, 3/3은 기존 합법성 검사로 거부, 2/2 기존 출력 동일. 실제 동일 명세에서 누락된 공격 피해10%만 복원되어 점화700,521.8976→708,511.7642, 방어·자원 동일. [통합 회귀](../tests/integration/test_rare_roundtrip_pob.py) | #145 |
+| 〔#176〕 **시즌 허용 주얼 세 번째 접두가 제작 계산에서 누락** | 0.5 당시 관측은 보존하되 1.0에서는 blanket 5접사로 소급하지 않는다. 공식 1.0 노트와 PoB0.25.0은 기본2/2이며 실제 `+1 Prefix/Suffix Modifier allowed` Liquid 공급 모드가 있는 쪽만 확장한다. 어댑터는 native supplier가 포함된 선언만 복원하고, 검사기는 canonical 공급 모드 매칭으로 한도를 연다. 합법3/2·2/3 왕복, 공급자 없는5줄 거부, 양쪽 공급자의 group 중복 거부, 2/2 출력 동일을 회귀로 잠갔다. [통합 회귀](../tests/integration/test_rare_roundtrip_pob.py) | #145 |
 | 〔#175〕 **PoB 합산 접사와 정상 타락을 불법으로 오인** | 선언된 서로 다른 일반 접사의 동일 표시줄 기여만 합산하고 원래 획득·레벨·슬롯·그룹·개수 검사를 유지한다. 타락과 심연의 같은 문구는 실제 수치와 허용 부위로 구별한다. [실제 혼합 접두 fixture](../tests/unit/gemling_20261019_merged_affixes.json), [회귀](../tests/unit/test_legality.py). 실제 8후보와 최종 장비의 숫자는 그대로, 거짓 불법 판정만 해소. 관련 단위114·통합9 통과 | #145 |
 | 〔#174〕 **점화 노드를 손실 없는 자유석으로 오판** | `measure_tree_slack`이 평균 명중 지표만 보던 관측 범위에 점화·출혈·중독·최대 피격량·회복을 포함한다. 빈 계산은 판정 실패, 반환은 관측 축을 명시한다. 실제 젬링에서 자유석5→1, 점화 강도15522 제거 손실0→IgniteDPS −3.6%. [회귀](../tests/unit/test_tree_slack.py). 미모델링 효과까지 무가치라고 판정하는 기능은 아님 | #145 |
 | 〔#173〕 **희귀 생성·검사가 제작/심연 접사 제한을 놓침** | 정본 판 규칙의 기본 제작1·심연1 한도를 생성기와 검사기가 함께 적용한다. 실제 Astrid 룬·효과·소켓 선언일 때만 제작 한도를 확장하며 `Crafted:true` 헤더는 접사로 세지 않는다. 원본 갑옷 제작2/심연2의 거짓 합법→거부, 같은 생성 입력은1/1로 수정. [검사 회귀](../tests/unit/test_legality.py), [생성 회귀](../tests/unit/test_rares.py). 저항 바닥 실패 후보는 별도로 탈락 | #145 |

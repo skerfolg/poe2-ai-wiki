@@ -111,8 +111,29 @@ def test_데몬_다회_계산() -> None:
 def test_주얼이_계산에_반영된다() -> None:
     from pok.pob.buildxml import JewelSpec
 
-    # 시작점→소켓 61419 연결 경로 (비연결 소켓은 PoB가 잘라 주얼도 무시된다)
-    path = (44871, 56216, 9485, 60685, 1826, 39037, 57710, 8616, 46819, 61419)
+    # 1.0 시작점→소켓 61419 연결 경로 (비연결 소켓은 PoB가 잘라 주얼도 무시된다)
+    path = (
+        4739,
+        22419,
+        18407,
+        47555,
+        39886,
+        56935,
+        57710,
+        8616,
+        46819,
+        14543,
+        5314,
+        29009,
+        59362,
+        62677,
+        11736,
+        18651,
+        63863,
+        8821,
+        26905,
+        61419,
+    )
     base_spec = BuildSpec(class_name="Witch", ascendancy="Witch2", tree_nodes=path)
     jewel_spec = BuildSpec(
         class_name="Witch",

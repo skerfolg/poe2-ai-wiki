@@ -10,6 +10,7 @@ from typing import Any
 from pok import __version__
 from pok.common.git_identity import read_git as _git
 from pok.common.paths import knowledge_dir, project_root
+from pok.pob.runtime_derivation import MANIFEST
 from pok.pob.versions import pinned_commit, resolve_snapshot
 
 _IGNORED_DIRS = {".git", ".mypy_cache", ".pytest_cache", "__pycache__", "var", "artifacts"}
@@ -107,11 +108,35 @@ def _packaged_identity(root: Path) -> dict[str, Any] | None:
     return dict(identity) if isinstance(identity, dict) else None
 
 
+def _derivation_identity(snapshot_root: Path, expected_identity: str | None) -> dict[str, str]:
+    manifest_path = snapshot_root / MANIFEST
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    source = manifest.get("source")
+    derived = manifest.get("derived")
+    if (
+        not isinstance(source, dict)
+        or not isinstance(derived, dict)
+        or manifest.get("identity") != expected_identity
+    ):
+        raise RuntimeError("verified PoB derivation identity is unavailable")
+    return {
+        "runtimeTransform": str(manifest["transform_id"]),
+        "runtimeSourceSha256": str(source["sha256"]),
+        "runtimeDerivedSha256": str(derived["sha256"]),
+        "runtimeDerivedIdentity": str(manifest["identity"]),
+    }
+
+
 def _computed_identity(root: Path) -> dict[str, Any]:
     source = _source_status(root)
     manifest_file = knowledge_dir(root) / "ingest" / "manifest.json"
     ingest = json.loads(manifest_file.read_text(encoding="utf-8"))
     snapshot = resolve_snapshot(root)
+    pob_identity = {
+        "commit": pinned_commit(root),
+        "sourceDigest": sha256_tree(snapshot.src_dir),
+        **_derivation_identity(snapshot.root, snapshot.runtime_identity),
+    }
     return {
         "apiVersion": 1,
         "pok": {
@@ -121,10 +146,7 @@ def _computed_identity(root: Path) -> dict[str, Any]:
             "sourceStatusDigest": source["statusDigest"],
             "sourceDigest": sha256_tree(root, include=_SOURCE_INCLUDE),
         },
-        "pob": {
-            "commit": pinned_commit(root),
-            "sourceDigest": sha256_tree(snapshot.src_dir),
-        },
+        "pob": pob_identity,
         "kb": {
             "manifestSha256": sha256_file(manifest_file),
             "contentSha256": sha256_tree(knowledge_dir(root)),

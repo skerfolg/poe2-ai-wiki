@@ -12,11 +12,37 @@ from pok.kb.ingest.mod_catalog import (
     align_key,
     aligned_ko_texts,
     build_ko_line_index,
+    fetch_desecrated,
     match_key,
     parse_desecrated,
     parse_modsview,
     process_catalog,
 )
+
+
+def test_desecrated_fetch_is_bilingual_and_idempotent(tmp_path: Path) -> None:
+    """The catalog's required special page has a documented ingest path."""
+    import httpx
+
+    requested: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requested.append(str(request.url))
+        lang = request.url.path.split("/")[1]
+        return httpx.Response(200, content=f"desecrated-{lang}".encode())
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        first = fetch_desecrated(tmp_path, client=client)
+        second = fetch_desecrated(tmp_path, client=client)
+
+    assert first == {"us": 13, "kr": 13}
+    assert second == {"us": "skipped", "kr": "skipped"}
+    assert requested == [
+        "https://poe2db.tw/us/Desecrated_Modifiers",
+        "https://poe2db.tw/kr/Desecrated_Modifiers",
+    ]
+    assert (tmp_path / "modifiers" / "desecrated.us.html").read_bytes() == b"desecrated-us"
+
 
 # ModsView 임베디드 JSON (클래스 페이지 원형 축약)
 MODSVIEW_HTML = """

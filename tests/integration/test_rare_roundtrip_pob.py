@@ -99,12 +99,20 @@ _JEWEL_SUFFIXES = (
     "JewelStunThreshold",
     "JewelBleedingDuration",
 )
+_PREFIX_CAPACITY = "CraftedJewelAdditionalPrefixAllowed"
+_SUFFIX_CAPACITY = "CraftedJewelAdditionalSuffixAllowed"
 
 
 def _jewel_spec(prefixes: int, suffixes: int) -> str:
+    prefix_ids = list(_JEWEL_PREFIXES[:prefixes])
+    suffix_ids = list(_JEWEL_SUFFIXES[:suffixes])
+    if prefixes > 2:
+        suffix_ids[0] = _PREFIX_CAPACITY
+    if suffixes > 2:
+        prefix_ids[0] = _SUFFIX_CAPACITY
     lines = ["Rarity: RARE", "Native Jewel Regression", "Ruby", "Crafted: true"]
-    lines += [f"Prefix: {{range:0.5}}{key}" for key in _JEWEL_PREFIXES[:prefixes]]
-    lines += [f"Suffix: {{range:0.5}}{key}" for key in _JEWEL_SUFFIXES[:suffixes]]
+    lines += [f"Prefix: {{range:0.5}}{key}" for key in prefix_ids]
+    lines += [f"Suffix: {{range:0.5}}{key}" for key in suffix_ids]
     return "\n".join(lines) + "\n"
 
 
@@ -164,8 +172,8 @@ def test_six_jewel_affixes_are_rendered_but_rejected(
     assert "10% increased Attack Damage" in built
     assert "8% increased Bleeding Duration" in built
     report = check_item_legality(built)
-    assert not report["legal"], "rendering all declarations must not weaken the total-five gate"
-    assert report["errors"]
+    assert not report["legal"], "the mutually exclusive capacity suppliers must not coexist"
+    assert any("group" in error for error in report["errors"])
 
 
 def test_normal_two_by_two_jewel_render_is_unchanged(
@@ -183,8 +191,10 @@ def test_normal_two_by_two_jewel_render_is_unchanged(
         "Suffix: {range:0.5}JewelStunThreshold",
         "LevelReq: 0",
         "Implicits: 0",
+        "{tags:elemental_resistance,fire_resistance,elemental,fire,resistance}{suffix}"
         "+1% to Maximum Fire Resistance",
+        "{tags:elemental_damage,damage,elemental,fire,ailment}{prefix}"
         "10% increased Ignite Magnitude",
-        "11% increased Damage with Maces",
-        "11% increased Stun Threshold",
+        "{tags:damage,attack}{prefix}11% increased Damage with Maces",
+        "{suffix}11% increased Stun Threshold",
     ]

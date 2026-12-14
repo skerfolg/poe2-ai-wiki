@@ -34,7 +34,7 @@ from pathlib import Path
 from pok.common.paths import project_root
 
 # ⚠ 여기를 고쳤으면 워크플로 2개도 함께 고치고 manifest를 재생성할 것.
-POB_COMMIT = "5d173cbf8c9cf394a975cbb813f19d0b6dc67ea6"
+POB_COMMIT = "9a094f80853e72e5ca4a71530363dd5ea478dcb0"
 
 
 def pob_short() -> str:

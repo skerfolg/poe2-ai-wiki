@@ -21,10 +21,10 @@ def test_gem_skill_granted_by_amulet_reports_a_second_instance() -> None:
     assert "Absent Amulet" in granted["verified_for"]
 
 
-def test_granting_items_come_from_item_text_not_granted_by() -> None:
-    """`granted_by`(poe2db From 카드)는 한탄 목걸이를 빠뜨린다 — 문구에서 뽑아야 잡힌다."""
+def test_granting_items_converge_from_from_card_and_item_text() -> None:
+    """1.0은 From 카드에도 한탄 목걸이를 싣는다 — 두 출처가 중복 없이 합쳐져야 한다."""
     record = get_entry("skill.alchemists-boon")
-    assert "Lament Amulet" not in (record["data"].get("granted_by") or [])
+    assert record["data"].get("granted_by") == ["Lament Amulet"]
     assert "Lament Amulet" in record["granted_instance"]["granted_by_items"]
 
 

@@ -503,6 +503,26 @@ def _patch_of(raw_dir: Path) -> str:
     return raw_dir.name
 
 
+def _source_only_shard_records(
+    new_mods: list[dict[str, Any]],
+    old_records: dict[str, dict[str, Any]],
+    referenced_ids: set[str],
+) -> tuple[list[dict[str, Any]], set[str], set[str]]:
+    """Build the complete poe2db-only modifier shard for this snapshot.
+
+    A record created on the previous run is resolved as an existing KB modifier on
+    the next process pass, so it no longer appears in ``essence_new_mods.json``.
+    Keep such records when the current grants snapshot still references them; only
+    truly unreferenced old rows are eligible for replacement.
+    """
+    incoming = {str(record["id"]): record for record in new_mods}
+    preserved = (set(old_records) & referenced_ids) - set(incoming)
+    for rid in preserved:
+        incoming[rid] = old_records[rid]
+    replaced = set(old_records) - set(incoming)
+    return list(incoming.values()), preserved, replaced
+
+
 def apply_grants(out_dir: Path, root: Path | None = None) -> dict[str, Any]:
     """essence_grants.json → KB 부착 (store 단일 경로, B-6).
 
@@ -524,14 +544,36 @@ def apply_grants(out_dir: Path, root: Path | None = None) -> dict[str, Any]:
     new_mods: list[dict[str, Any]] = (
         json.loads(new_mods_path.read_text(encoding="utf-8")) if new_mods_path.exists() else []
     )
-    if new_mods:
+    entries = json.loads((out_dir / "essence_grants.json").read_text(encoding="utf-8"))
+    referenced_ids = {
+        str(grant["modifier"])
+        for entry in entries
+        for grant in entry["grants"]
+        if grant.get("modifier")
+    }
+    replaced_new_mod_ids: set[str] = set()
+    preserved_new_mod_ids: set[str] = set()
+    shard_records = new_mods
+    if new_mods_path.exists():
+        shard = knowledge_dir(root) / "game-data" / "modifiers" / "essence-poe2db-01.ndjson"
+        old_records: dict[str, dict[str, Any]] = {}
+        if shard.exists():
+            old_records = {
+                str(record["id"]): record
+                for line in shard.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+                for record in [json.loads(line)]
+            }
+        shard_records, preserved_new_mod_ids, replaced_new_mod_ids = _source_only_shard_records(
+            new_mods, old_records, referenced_ids
+        )
         write_shard(
-            knowledge_dir(root) / "game-data" / "modifiers" / "essence-poe2db-01.ndjson",
-            new_mods,
+            shard,
+            shard_records,
+            allow_delete=replaced_new_mod_ids,
             root=root,
         )
 
-    entries = json.loads((out_dir / "essence_grants.json").read_text(encoding="utf-8"))
     store = store_load(root)
 
     def _can_spawn(rid: str) -> bool:
@@ -560,7 +602,10 @@ def apply_grants(out_dir: Path, root: Path | None = None) -> dict[str, Any]:
         "items_patched": len(entries),
         "modifiers_patched": len(mod_pages),
         "applicable_pages_attached": pages_attached,
-        "new_mod_records": len(new_mods),
+        "new_mod_records": len(shard_records),
+        "new_mod_records_from_process": len(new_mods),
+        "new_mod_records_preserved": len(preserved_new_mod_ids),
+        "new_mod_records_replaced": len(replaced_new_mod_ids),
         "files_touched": len(reports),
     }
 

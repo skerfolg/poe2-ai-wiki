@@ -70,24 +70,16 @@ def test_층_꼬리표가_마디마다_붙는다(store: Store) -> None:
         assert set(chain.layers) <= {"supply", "state"}
 
 
-def test_교차_전이가_아직_0이라는_사실을_고정한다(store: Store) -> None:
-    """⚠ 이 테스트는 **현재의 구조적 사실**을 박아 둔 것이지 목표가 아니다.
+def test_1_0_교차_전이_기준선을_고정한다(store: Store) -> None:
+    """1.0 정본에서 `minion`이 공급층으로 이어져 교차 사슬이 실제로 생겼다.
 
-    실측 2026-08-21: 어휘를 통일해 공유 축이 7종이 됐는데도 **층을 넘나드는 전이는
-    0건**이다. 방향이 겹치지 않기 때문이다 — supply는 스탯(`life`·`mana`·`spirit`…)에
-    도착하고, state는 상태·객체(`freeze`·`corpse`·`charge`…)에서 출발한다. 유일한
-    접점인 `minion`은 **소비하는 담체가 없어** 막다른 길이다.
-
-    즉 「스탯을 쌓아 상태를 연다」는 연결이 정본에 아직 드러나 있지 않다. 이것이
-    수집 갭인지 게임 구조인지는 **판정 대기**다 — 예: `육체의 연회`는 시체를 먹고
-    생명을 **회복**하는데, 회복은 최대치 증가가 아니라 `supply.py`가 일부러 제외한다.
-
-    이 값이 0이 아니게 되면 **그것 자체가 뉴스다** — 테스트를 지우지 말고 #95에
-    기록할 것.
+    0.5 기준선의 0건을 유지하면 새 게임 데이터를 엔진 회귀로 오판한다.
+    대표 경로가 state→supply 층 꼬리표를 갖는지와 결정적 전수 수를 함께 잠근다.
     """
     trace = trace_cross_chains(store, depth=4, max_chains=300, cross_only=True)
     crossing = [c for c in trace.chains if c.crosses_layers]
-    assert crossing == [], [c.axes for c in crossing]
+    assert len(crossing) == 72
+    assert any(c.axes[:4] == ("charge", "corpse", "minion", "armour") for c in crossing)
 
 
 def test_조인은_새_그래프를_만들지_않는다(store: Store) -> None:

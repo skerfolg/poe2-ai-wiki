@@ -852,6 +852,58 @@ def run_native_capture(
         )
 
 
+def run_native_capture_bytes(
+    command: list[str],
+    *,
+    cwd: Path,
+    env: dict[str, str],
+    timeout: float,
+    stdin_bytes: bytes | None = None,
+) -> subprocess.CompletedProcess[bytes]:
+    """Owned native command for binary protocols with bounded file-backed I/O."""
+    command = [str(Path(command[0]).resolve()), *command[1:]]
+    with (
+        tempfile.TemporaryFile() as input_stream,
+        tempfile.TemporaryFile() as output,
+        tempfile.TemporaryFile() as error,
+    ):
+
+        def snapshot(stream: Any) -> bytes:
+            size = os.fstat(stream.fileno()).st_size
+            stream.seek(0)
+            return bytes(stream.read(size))
+
+        stdin: Any = subprocess.DEVNULL
+        if stdin_bytes is not None:
+            input_stream.write(stdin_bytes)
+            input_stream.seek(0)
+            stdin = input_stream
+        try:
+            process = _run_owned_driver(
+                command,
+                cwd=cwd,
+                env=env,
+                stdin=stdin,
+                stdout=output,
+                stderr=error,
+                timeout=timeout,
+            )
+        except subprocess.TimeoutExpired as exc:
+            exc.output = snapshot(output)
+            exc.stderr = snapshot(error)
+            raise
+        except ExecutionStopped as exc:
+            exc.details["native_stdout"] = snapshot(output).decode("utf-8", errors="replace")
+            exc.details["native_stderr"] = snapshot(error).decode("utf-8", errors="replace")
+            raise
+        return subprocess.CompletedProcess(
+            command,
+            process.returncode,
+            snapshot(output),
+            snapshot(error),
+        )
+
+
 def _run_driver(
     xml_text: str, snap: PobSnapshot, timeout: float, *, adapter_root: Path | None = None
 ) -> dict[str, object]:

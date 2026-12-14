@@ -67,12 +67,13 @@ def test_stat_set_choice_changes_the_measurement() -> None:
     """모드 선택이 **실제로 값을 바꾸는지** 잰다 (백로그 #52).
 
     자식 원소로 내야만 먹는다 — 속성으로 내면 파트 1·2·3이 소수점까지 같아진다.
-    맨몸 기준 실측 2026-08-10: 151.2 / 381.5 / 497.6 (장비를 갖추면 격차가 더 벌어져
-    보고자 빌드에선 `WithIgniteDPS` 2,387 vs 47,329였다).
+    1.0.0/PoB 0.25.0은 1번을 기본 타격, 2번을 Fire-Infused 타격,
+    3번을 Ignited Ground로 낸다. 3번은 타격 0이지만 ignite DoT가 0이 아니므로
+    과거의 “3번 hit DPS가 가장 크다” 기대를 보존하면 안 된다.
     """
     ball = "Metadata/Items/Gems/SkillGemBallLightning"
 
-    def dps(index: int | None) -> float:
+    def damage(index: int | None) -> tuple[float, float]:
         gem = GemSpec(gem_id=ball, name="Ball Lightning", level=20, stat_set_index=index)
         stats = run_build(
             BuildSpec(
@@ -83,9 +84,10 @@ def test_stat_set_choice_changes_the_measurement() -> None:
                 items=(WAND,),
             )
         ).stats
-        return float(stats["TotalDPS"])
+        return float(stats["TotalDPS"]), float(stats["TotalDotDPS"])
 
-    parts = [dps(i) for i in (1, 2, 3)]
+    parts = [damage(i) for i in (1, 2, 3)]
     assert len(set(parts)) == 3, f"세 모드가 같은 값이면 선택이 안 먹은 것이다: {parts}"
-    assert parts[2] > parts[0] * 3, f"3번이 1번보다 크게 높아야 한다: {parts}"
-    assert dps(None) == parts[0], "미지정은 PoB 기본값 1번과 같다 — 그래서 조용하다"
+    assert parts[1][0] > parts[0][0] * 2, f"Fire-Infused 타격이 기본 타격과 같다: {parts}"
+    assert parts[2][0] == 0 and parts[2][1] > 0, f"Ignited Ground 의미가 다르다: {parts}"
+    assert damage(None) == parts[0], "미지정은 PoB 기본값 1번과 같다 — 그래서 조용하다"

@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -50,11 +51,37 @@ _TAG_ALIAS = {"aoe": "area"}
 # PoB 태그 중 게임 표시 태그가 아닌 구조 표식 — poe2db에 없는 게 정상이라 대조에서 뺀다
 # (_norm_tag를 통과한 형태로 적는다 — 밑줄은 하이픈이 된다)
 _POB_STRUCTURAL_TAGS = frozenset({"support", "active-skill", "grants-active-skill"})
+_RANK_ONE = re.compile(r"^(?P<base>.+) I$")
 
 
 def _norm_tag(tag: str) -> str:
     t = tag.strip().lower().replace(" ", "-").replace("_", "-")
     return _TAG_ALIAS.get(t, t)
+
+
+def _match_pob_gem(
+    page_name: str, pob_by_name: dict[str, dict[str, Any]]
+) -> tuple[dict[str, Any] | None, str | None]:
+    """Match a poe2db gem name to PoB, including the 1.0 rank-I spelling drift.
+
+    The 1.0 sources disagree in both directions: PoB may call the first rank
+    ``Fresh Clip I`` while poe2db calls it ``Fresh Clip``, or PoB may call it
+    ``Durability`` while poe2db calls it ``Durability I``. Exact names always
+    win. Only rank I is eligible for the fallback; II/III remain unmatched so
+    the ingest report exposes missing or ambiguous source coverage instead of
+    guessing a metadata id.
+
+    Returns ``(gem, matched_pob_key)``. The key is retained so reverse coverage
+    and the alias audit use the exact PoB entry that was consumed.
+    """
+    key = page_name.lower()
+    exact = pob_by_name.get(key)
+    if exact is not None:
+        return exact, key
+    ranked = _RANK_ONE.fullmatch(page_name)
+    fallback = ranked.group("base").lower() if ranked else f"{key} i"
+    gem = pob_by_name.get(fallback)
+    return (gem, fallback) if gem is not None else (None, None)
 
 
 @dataclass
@@ -71,6 +98,10 @@ class ProcessedItem:
     stats: list[str] = field(default_factory=list)
     implicit_stats: list[str] = field(default_factory=list)
     quality_stats: list[str] = field(default_factory=list)
+    # 게임 UI에는 직접 표시되지 않지만 계산·분류에 필요한 엔진 수치. parse 단계가
+    # 표시 문구와 분리해 보존하므로 intermediate에도 반드시 운반해야 한다. 이 필드를
+    # 빠뜨리면 merge가 기계 소유 필드로 본 기존 engine_stats를 지우고 복구하지 못한다.
+    engine_stats: list[str] = field(default_factory=list)
     # 소환수 스탯 — 플레이어 줄과 섞지 않고 실체 이름과 함께 (#8-b, parse.DetailPage 참조)
     minion_stats: list[dict[str, Any]] = field(default_factory=list)
     acquisition: list[str] = field(default_factory=list)
@@ -184,6 +215,8 @@ def process_patch(raw_dir: Path, out_dir: Path, knowledge: Path | None = None) -
 
     items: list[ProcessedItem] = []
     parse_failures: list[str] = []
+    matched_pob_names: set[str] = set()
+    pob_name_aliases: list[dict[str, str]] = []
     for slug, cat_keys in sorted(slug_categories.items()):
         us_path = raw_dir / "poe2db" / "us" / f"{slug}.html"
         kr_path = raw_dir / "poe2db" / "kr" / f"{slug}.html"
@@ -196,10 +229,21 @@ def process_patch(raw_dir: Path, out_dir: Path, knowledge: Path | None = None) -
             parse_failures.append(f"{slug}: {type(e).__name__}: {e}")
             continue
         name_ko = parse_name_only(kr_path.read_text(encoding="utf-8")) if kr_path.exists() else None
-        pob = pob_by_name.get(page.name.lower())
+        pob, matched_pob_name = _match_pob_gem(page.name, pob_by_name)
+        if matched_pob_name is not None and pob is not None:
+            matched_pob_names.add(matched_pob_name)
+            if matched_pob_name != page.name.lower():
+                pob_name_aliases.append(
+                    {
+                        "poe2db": page.name,
+                        "pob": str(pob.get("name") or matched_pob_name),
+                        "metadata_id": str(pob["_meta_id"]),
+                    }
+                )
         # 젬 판별: Level Effect 표 또는 Tier — 몬스터/맵 페이지도 .Stats(tags)는 가지므로
         # tags만으로는 불충분 (lineage 목록 혼입 보스 페이지로 실증, 2026-07-29)
         is_gem = page.has_level_effect or page.tier is not None
+        has_acquisition = bool(page.acquisition)
         item = ProcessedItem(
             slug=slug,
             categories=cat_keys,
@@ -211,19 +255,22 @@ def process_patch(raw_dir: Path, out_dir: Path, knowledge: Path | None = None) -
             stats=page.stats,
             implicit_stats=page.implicit_stats,
             quality_stats=page.quality_stats,
+            engine_stats=page.engine_stats,
             minion_stats=page.minion_stats,
             acquisition=page.acquisition,
             has_level_effect=page.has_level_effect,
             in_pob=pob is not None,
             pob_meta_id=str(pob["_meta_id"]) if pob else None,
             verdict=_classify(
-                bool(page.acquisition),
+                has_acquisition,
                 pob is not None,
                 is_gem=is_gem,
                 is_lineage=slug in lineage_slugs,
                 is_basic=slug in basic_slugs,
-                superseded=slug in superseded_map,
-                unobtainable=slug in unobtainable_slugs,
+                # 제외 원장은 판정 당시 패치의 사실이다. 새 패치에 획득 카드가
+                # 나타나면 자동 제외를 해제하고 아래 보고서에서 부활 후보로 드러낸다.
+                superseded=slug in superseded_map and not has_acquisition,
+                unobtainable=slug in unobtainable_slugs and not has_acquisition,
                 has_level_effect=page.has_level_effect,
             ),
         )
@@ -231,11 +278,12 @@ def process_patch(raw_dir: Path, out_dir: Path, knowledge: Path | None = None) -
 
     # PoB에만 있는 젬 (poe2db 계획에 아예 없음) — 역방향 누락 감지 (기준 ②)
     # 원장의 PoE1 잔재 판정(승인됨)은 제외하고, 새로 나타난 것만 리포트
-    plan_names = {i.name_en.lower() for i in items}
     pob_unmatched = sorted(
         str(g.get("name"))
         for name, g in pob_by_name.items()
-        if name not in plan_names and name not in remnant_names and g.get("gemType") != "Meta"
+        if name not in matched_pob_names
+        and name not in remnant_names
+        and g.get("gemType") != "Meta"
     )
 
     by_verdict: dict[str, list[ProcessedItem]] = {}
@@ -244,8 +292,11 @@ def process_patch(raw_dir: Path, out_dir: Path, knowledge: Path | None = None) -
 
     # 완전성 기준 ⑥⑦⑧ (KB_INGEST §4) — 판정하지 않고 리포트만 한다
     included = [i for i in items if i.verdict in INCLUDE_VERDICTS]
+    alias_keys = {item["pob"].lower(): item["poe2db"].lower() for item in pob_name_aliases}
     pob_entities = [
-        _pob_entity(name, g) for name, g in pob_by_name.items() if g.get("gemType") != "Meta"
+        _pob_entity(alias_keys.get(name, name), g)
+        for name, g in pob_by_name.items()
+        if g.get("gemType") != "Meta"
     ]
     verification = verification_block(
         cross=[
@@ -279,6 +330,15 @@ def process_patch(raw_dir: Path, out_dir: Path, knowledge: Path | None = None) -
         "hold_pob_only": sorted(i.slug for i in by_verdict.get(POB_ONLY, [])),
         "excluded_superseded": sorted(i.slug for i in by_verdict.get(SUPERSEDED, [])),
         "excluded_unobtainable": sorted(i.slug for i in by_verdict.get(UNOBTAINABLE, [])),
+        "revived_rulings": {
+            "superseded_with_acquisition": sorted(
+                i.slug for i in items if i.slug in superseded_map and i.acquisition
+            ),
+            "unobtainable_with_acquisition": sorted(
+                i.slug for i in items if i.slug in unobtainable_slugs and i.acquisition
+            ),
+        },
+        "pob_name_aliases": sorted(pob_name_aliases, key=lambda item: item["poe2db"]),
         "not_a_gem": sorted(i.slug for i in by_verdict.get(NOT_A_GEM, [])),
         "pob_unmatched_new": pob_unmatched,
         "parse_failures": parse_failures,
